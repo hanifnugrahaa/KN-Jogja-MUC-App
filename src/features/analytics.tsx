@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { assess, formatDate, recommendations, rubric, totalWeight } from '@/lib/evaluation'
@@ -140,7 +141,7 @@ export default function Analytics({ records, incomplete }: { records: SavedEvalu
           <AnalyticsReportPreview report={{ teacher: teacherName, period, average, incomplete, scores, criteria, recommendations: distribution }} />
         </CardContent>
       </Card>
-      {count === 0 ? <div className="empty-state"><h2>No evaluations to chart yet</h2></div> : <>
+      {count === 0 ? <div className="empty-state"><h2>{selectedTeacher || selectedMonth !== 'all' ? 'No evaluations for this selection' : 'No evaluations to chart yet'}</h2>{(selectedTeacher || selectedMonth !== 'all') && <Button variant="outline" onClick={() => { setTeacher(undefined); setMonth('all') }}>Clear filters</Button>}</div> : <>
         <Card className="workspace-card">
           <CardContent>
             <dl className="grid grid-cols-2 gap-4">

@@ -1,5 +1,7 @@
 import { ChevronLeft, ChevronRight, Copy, FileSearch, History, Pencil, Search, Share2, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
+import { Ellipsis } from 'lucide-react'
+import { Popover as PopoverPrimitive } from 'radix-ui'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -7,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Pagination, PaginationContent, PaginationEllipsis, PaginationItem } from '@/components/ui/pagination'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { assess, formatDate } from '@/lib/evaluation'
 import type { SavedEvaluation } from '@/lib/evaluation'
 import { RecommendationBadge } from './summary'
@@ -78,12 +81,12 @@ export function EvaluationHistory({ records, onEdit, onDuplicate, onPreview, onD
               </TableRow>
             </TableHeader>
             <TableBody>
-              {matches.map((record) => {
+              {matches.map((record, index) => {
                 const { evaluation } = record
                 const result = assess(evaluation, record.thresholds)
                 const updatedAt = publication?.publishedAt.get(record.id)
                 return (
-                  <TableRow key={record.id}>
+                  <Fragment key={record.id}><TableRow data-striped={index % 2 !== 0 || undefined}>
                     <TableCell>
                       <strong>{evaluation.candidate}</strong>
                       <div className="table-subtitle">{evaluation.lesson ? `${evaluation.topic} · ${evaluation.lesson}` : evaluation.topic}</div>
@@ -109,13 +112,17 @@ export function EvaluationHistory({ records, onEdit, onDuplicate, onPreview, onD
                     <TableCell>
                       <div className="history-actions">
                         {onEdit && <Button type="button" variant="ghost" size="icon" title="Edit" aria-label={'Edit ' + evaluation.candidate} onClick={() => onEdit(record)}><Pencil /></Button>}
-                        {onDuplicate && <Button type="button" variant="ghost" size="icon" title="Duplicate" aria-label={'Duplicate ' + evaluation.candidate} onClick={() => onDuplicate(record)}><Copy /></Button>}
                         <Button type="button" variant="ghost" size="icon" title="Preview and export" aria-label={'Preview and export ' + evaluation.candidate} onClick={() => onPreview(record)} className={!onNew ? "public-report-control" : undefined}><FileSearch aria-hidden="true" />{!onNew && <span>Report</span>}</Button>
-                        {onShare && <Button type="button" variant="ghost" size="icon" title="Publish Evaluation" aria-label={'Publish Evaluation: ' + evaluation.candidate} onClick={() => onShare(record)}><Share2 /></Button>}
-                        {onDelete && <Button type="button" variant="ghost" size="icon" className="delete-action" title="Delete" aria-label={'Delete ' + evaluation.candidate} onClick={() => onDelete(record)}><Trash2 /></Button>}
+                        {(onDuplicate || onShare || onDelete) && <Popover><PopoverTrigger asChild><Button type="button" variant="ghost" size="icon" aria-label={'More actions for ' + evaluation.candidate}><Ellipsis /></Button></PopoverTrigger>
+                          <PopoverContent align="end" className="history-more-actions w-52 p-1.5">
+                            {onDuplicate && <PopoverPrimitive.Close asChild><Button type="button" variant="ghost" className="w-full justify-start" onClick={() => onDuplicate(record)}><Copy />Duplicate evaluation</Button></PopoverPrimitive.Close>}
+                            {onShare && <PopoverPrimitive.Close asChild><Button type="button" variant="ghost" className="w-full justify-start" onClick={() => onShare(record)}><Share2 />Manage publication</Button></PopoverPrimitive.Close>}
+                            {onDelete && <PopoverPrimitive.Close asChild><Button type="button" variant="ghost" className="delete-action w-full justify-start" onClick={() => onDelete(record)}><Trash2 />Delete evaluation</Button></PopoverPrimitive.Close>}
+                          </PopoverContent>
+                        </Popover>}
                       </div>
                     </TableCell>
-                  </TableRow>
+                  </TableRow>{publicControls && <TableRow className="mobile-result-detail" data-striped={index % 2 !== 0 || undefined}><TableCell colSpan={4}><span className="sr-only">Recommendation: </span><RecommendationBadge value={result.recommendation} /></TableCell></TableRow>}</Fragment>
                 )
               })}
             </TableBody>

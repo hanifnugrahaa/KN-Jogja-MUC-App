@@ -92,6 +92,7 @@ function PublicEvaluations({ client, navigating }: { client: SupabaseClient; nav
   })
   const [result, setResult] = useState<{ filters: typeof filters; records: SavedEvaluation[]; total: number }>()
   const [error, setError] = useState(false)
+  const [retry, setRetry] = useState(0)
   const [report, setReport] = useState<Report | null>(null)
   const previewRequest = useRef(0)
 
@@ -116,13 +117,14 @@ function PublicEvaluations({ client, navigating }: { client: SupabaseClient; nav
           return
         }
         setResult({ filters, records, total })
+        setError(false)
       } catch {
         if (active) setError(true)
       }
     }
     const timer = window.setTimeout(() => void load(), filters.query ? 180 : 0)
     return () => { active = false; window.clearTimeout(timer) }
-  }, [client, filters])
+  }, [client, filters, retry])
 
   async function openPreview(row: SavedEvaluation) {
     const request = ++previewRequest.current
@@ -145,16 +147,16 @@ function PublicEvaluations({ client, navigating }: { client: SupabaseClient; nav
       <div className="public-results-inner">
         <header className="public-results-header">
           <img className="public-results-logo" src={brand.logo} width={94} height={43} alt={brand.name} />
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="public-header-actions">
           <TeacherSubmission />
           <MucSchedulePopup client={client} />
           <Button variant="outline" className="public-dashboard-login" asChild>
-            <a href="/trainer"><LogIn aria-hidden="true" />Log In</a>
+            <a href="/trainer"><LogIn aria-hidden="true" />Dashboard Login</a>
           </Button>
           </div>
         </header>
         <h1>MUC Result</h1>
-        {error ? <p className="public-results-error" role="alert">Could not load public evaluations. Please reload the page.</p>
+        {error ? <div className="public-results-error" role="alert"><p>Could not load public evaluations.</p><Button variant="outline" className="public-dashboard-login" onClick={() => { setError(false); setRetry((value) => value + 1) }}>Try again</Button></div>
           : <EvaluationHistory records={result?.records ?? []} onPreview={openPreview} publicControls={{
             ...filters, page: result?.filters.page ?? 1, total: result?.total ?? 0, pending: result?.filters !== filters,
             onQuery: (query) => setFilters((previous) => ({ ...previous, query, page: 1 })),
@@ -347,13 +349,14 @@ function TrainerPortal({ client, navigating }: { client: SupabaseClient; navigat
                   </Button>
                 </form>
               )}
-              {!recovery && <Button className="trainer-reset" variant="link" disabled={busy} onClick={() => {
+              {!recovery && <div className="trainer-access-actions"><Button className="trainer-reset" variant="link" disabled={busy} onClick={() => {
                 setMode(mode === 'request' ? 'login' : 'request')
                 setPassword('')
                 setShowPassword(false)
                 setResetResult(null)
-              }}>{mode === 'request' ? 'Back to sign in' : 'Set or reset password'}</Button>}
-              {!recovery && mode === 'login' && <Button className="trainer-reset" variant="link" disabled={busy || !email.trim()} onClick={async () => {
+              }}>{mode === 'request' ? 'Back to sign in' : 'Set or reset password'}</Button>
+              {mode === 'login' && <Button className="trainer-reset" variant="link" disabled={busy} onClick={async () => {
+                if (!email.trim()) { toast.info('Enter your teacher email above, then select Teacher first access.'); document.getElementById('portal-email')?.focus(); return }
                 setBusy(true)
                 try {
                   const allowed = await client.rpc('muc_teacher_email_registered', { email_address: email.trim().toLowerCase() })
@@ -364,7 +367,7 @@ function TrainerPortal({ client, navigating }: { client: SupabaseClient; navigat
                   toast.success('Check your email for the teacher access link. You can set a password after signing in.')
                 } catch { toast.error('Could not send the access link. Try again or contact the Coordinator Teacher.') }
                 finally { setBusy(false) }
-              }}>Teacher first access</Button>}
+              }}>Teacher first access</Button>}</div>}
             </CardContent>
           </Card>
         )}
