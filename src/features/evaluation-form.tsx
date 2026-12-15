@@ -1,6 +1,6 @@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { toast } from 'sonner'
-import { CalendarDays, ClipboardList, Info, LoaderCircle, MessageSquareText, UserRound } from 'lucide-react'
+import { CalendarDays, Info, LoaderCircle } from 'lucide-react'
 import { useState } from 'react'
 import { Controller } from 'react-hook-form'
 import type { UseFormReturn } from 'react-hook-form'
@@ -17,6 +17,7 @@ import { assess, detailFields, formatDate, localDate, ratingLabels } from '@/lib
 import type { Evaluation } from '@/lib/evaluation'
 import { DirectoryField } from './directory-field'
 import { supabase } from '@/lib/supabase'
+import './evaluation.css'
 
 type Props = { form: UseFormReturn<Evaluation>; result: ReturnType<typeof assess>; notes: string }
 
@@ -84,16 +85,15 @@ export function EvaluationForm({ form, result, notes }: Props) {
   }
   return (
     <div className="evaluation-fields">
-      <Card className="workspace-card">
+      <Card className="workspace-card candidate-section">
         <CardHeader className="section-heading">
-          <span className="section-icon"><UserRound /></span>
           <div>
             <CardTitle><h2>Candidate Information</h2></CardTitle>
           </div>
         </CardHeader>
         <CardContent className="details-grid">
           {detailFields.map(([name, label]) => (
-            <div className="field" key={name}>
+            <div className="field" key={name} data-field={name}>
               <Label htmlFor={'field-' + name}>{label} {name !== 'lesson' && <span className="required" aria-hidden="true">*</span>}</Label>
               {name === 'candidate' || name === 'topic' ? (
                 <Controller name={name} control={control} render={({ field }) => (
@@ -116,11 +116,11 @@ export function EvaluationForm({ form, result, notes }: Props) {
 
       <Card className="workspace-card rubric-card">
         <CardHeader className="section-heading">
-          <span className="section-icon"><ClipboardList /></span>
           <div>
             <CardTitle><h2>Assessment Rubric</h2></CardTitle>
 
           </div>
+          <span className="rubric-completion">{result.assessed} / {result.breakdown.length} assessed</span>
         </CardHeader>
         <CardContent>
           <ul className="rating-legend" aria-label="Rating scale">
@@ -128,7 +128,7 @@ export function EvaluationForm({ form, result, notes }: Props) {
           </ul>
           <div className="rubric-grid rubric-head" aria-hidden="true"><span>Assessment Criterion</span><span>Weight</span><span>Rating</span><span>Score</span></div>
           {result.breakdown.map(({ id, label, guidance, weight, rating, weighted }) => (
-            <div key={id} className="rubric-grid rubric-row">
+            <div key={id} className="rubric-grid rubric-row" data-assessed={!!rating || undefined}>
               <div className="criterion-name">
                 <span id={'criterion-' + id}>{label}</span>
                 <Tooltip>
@@ -157,9 +157,8 @@ export function EvaluationForm({ form, result, notes }: Props) {
         </CardContent>
       </Card>
 
-      <Card className="workspace-card">
+      <Card className="workspace-card evaluation-notes-section">
         <CardHeader className="section-heading">
-          <span className="section-icon"><MessageSquareText /></span>
           <div>
             <CardTitle><h2><label htmlFor="evaluation-notes">Supervisor Notes</label></h2></CardTitle>
           </div>
@@ -168,7 +167,7 @@ export function EvaluationForm({ form, result, notes }: Props) {
           <Textarea id="evaluation-notes" className="notes-input" placeholder="Add observations from the session…" maxLength={4000}
             aria-invalid={!!errors.notes} aria-describedby={errors.notes ? 'notes-error notes-count' : 'notes-count'} {...register('notes')} />
           {errors.notes && <p className="field-error" id="notes-error">{errors.notes.message}</p>}
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="evaluation-notes-tools">
             <Dialog open={polished !== null} onOpenChange={(open) => { if (!open) setPolished(null) }}>
                 <Button type="button" variant="outline" aria-busy={polishing} disabled={polishing || !notes.trim()} onClick={() => void requestPolish()}>
                   {polishing ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <span aria-hidden="true" className="rounded border border-primary/30 bg-accent px-1 text-xs font-semibold text-primary">AI</span>} {polishing ? 'Polishing…' : 'Polish Notes'}

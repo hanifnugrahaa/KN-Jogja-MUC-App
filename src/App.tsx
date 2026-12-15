@@ -151,7 +151,7 @@ export default function App({ portal }: { portal?: { client: SupabaseClient; use
   const deletedRecords = useRef(new Set<string>())
   const pendingImports = useRef(workspace.records)
   const mobileMenu = useRef<HTMLButtonElement>(null)
-  const form = useForm<Evaluation>({ defaultValues: workspace.draft, resolver: zodResolver(evaluationSchema) })
+  const form = useForm<Evaluation>({ defaultValues: workspace.draft, resolver: zodResolver(evaluationSchema), shouldFocusError: false })
   const draft = useWatch({ control: form.control, compute: (values: Evaluation) => values })
   const result = assess(draft, thresholds)
   const merged = new Map<string, SavedEvaluation>()
@@ -460,7 +460,7 @@ export default function App({ portal }: { portal?: { client: SupabaseClient; use
               </div>
             )}
             {page === 'evaluation' && (
-              <form id="evaluation-form" noValidate onSubmit={(event) => void form.handleSubmit(saveEvaluation, focusValidation)(event)}>
+              <form id="evaluation-form" className="evaluation-workspace" noValidate onSubmit={(event) => void form.handleSubmit(saveEvaluation, focusValidation)(event)}>
                 <p className="required-hint"><span className="required">*</span> Required field</p>
                 <div className="evaluation-layout">
                   <div className="form-column">

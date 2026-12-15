@@ -1,4 +1,4 @@
-import { ChartNoAxesColumnIncreasing, ClipboardCheck, Clock3 } from 'lucide-react'
+import { Clock3 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
@@ -21,12 +21,11 @@ export function Summary({ result, notes, override, onOverride }: {
     <aside className="summary-column" aria-label="Evaluation summary">
       <Card className="workspace-card summary-card">
         <CardHeader className="section-heading">
-          <span className="section-icon"><ChartNoAxesColumnIncreasing /></span>
           <CardTitle><h2>Evaluation Summary</h2></CardTitle>
         </CardHeader>
         <CardContent className="summary-content">
           <div className="score-panel">
-            <div className="score-label">Final Score</div>
+            <div className="score-label">{assessed === rubric.length ? 'Final Score' : 'Score so far'}<span className="assessment-state">{assessed === rubric.length ? 'Complete' : 'In progress'}</span></div>
             <div className="score-value" aria-live="polite"><strong>{score}</strong><span>/ {totalWeight}</span></div>
             <Progress value={score} aria-label="Weighted score" className="score-progress" />
             <div className="criteria-status">{assessed} of {rubric.length} criteria assessed</div>
@@ -42,7 +41,7 @@ export function Summary({ result, notes, override, onOverride }: {
           </section>
 
           <section className="summary-section recommendation">
-            <h3><ClipboardCheck size={16} /> Recommendation</h3>
+            <h3>Recommendation</h3>
             <RecommendationBadge value={recommendation} />
             {recommendation && (
               <div className="override-field">
