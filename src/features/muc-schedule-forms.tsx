@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Eye, EyeOff, LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
@@ -6,22 +6,23 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { AcademicPicker, AcademicSelect } from './academic-fields'
-import { scheduleError, scheduleKinds } from '@/lib/muc-schedule'
+import { scheduleDateLabel, scheduleError, scheduleKinds } from '@/lib/muc-schedule'
 import type { ScheduleBooking, ScheduleCatalog, ScheduleRequest, ScheduleSlot } from '@/lib/muc-schedule'
-import { timeOptions } from '@/lib/weekly-schedule'
+import { timeLabel, timeOptions } from '@/lib/weekly-schedule'
 import { jakartaDate } from '@/lib/academic'
 
-export function ScheduleLogin({ client, onClose, onSignedIn }: { client: SupabaseClient; onClose: () => void; onSignedIn: () => void }) {
+export function ScheduleLogin({ client, onClose, onSignedIn, returnFocus }: { client: SupabaseClient; onClose: () => void; onSignedIn: () => void; returnFocus?: () => void }) {
   const [email, setEmail] = useState('teacher@knjogja.com')
   const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}><DialogContent>
-    <DialogHeader><DialogTitle>Schedule login</DialogTitle><DialogDescription>Sign in to book an available place.</DialogDescription></DialogHeader>
-    <form className="grid gap-4" onSubmit={async (event) => {
+  return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}><DialogContent className="muc-schedule-dialog" onCloseAutoFocus={(event) => { if (returnFocus) { event.preventDefault(); returnFocus() } }}>
+    <DialogHeader><DialogTitle>Teacher login</DialogTitle><DialogDescription>Sign in to book an available place.</DialogDescription></DialogHeader>
+    <form className="muc-schedule-form" onSubmit={async (event) => {
       event.preventDefault(); setBusy(true); setError('')
       try {
         const result = await client.auth.signInWithPassword({ email: email.trim(), password })
@@ -32,10 +33,10 @@ export function ScheduleLogin({ client, onClose, onSignedIn }: { client: Supabas
       } catch { setError('Could not sign in. Check your email and password.') }
       finally { setBusy(false) }
     }}>
-      <fieldset disabled={busy} className="grid gap-2">
-        <Label htmlFor="schedule-email">Email</Label><Input id="schedule-email" type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} />
-        <Label htmlFor="schedule-password">Password</Label><div className="relative"><Input id="schedule-password" className="pr-10" type={show ? 'text' : 'password'} autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
-          <Button type="button" variant="ghost" size="icon-sm" className="absolute right-1 top-0.5" aria-label={show ? 'Hide password' : 'Show password'} onClick={() => setShow(!show)}>{show ? <EyeOff /> : <Eye />}</Button></div>
+      <fieldset disabled={busy} className="grid gap-4">
+        <div className="grid gap-2"><Label htmlFor="schedule-email">Email</Label><Input id="schedule-email" type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} /></div>
+        <div className="grid gap-2"><Label htmlFor="schedule-password">Password</Label><div className="relative"><Input id="schedule-password" className="pr-12" type={show ? 'text' : 'password'} autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
+          <Button type="button" variant="ghost" size="icon-sm" className="muc-schedule-password-toggle absolute right-0 top-0" aria-label={show ? 'Hide password' : 'Show password'} onClick={() => setShow(!show)}>{show ? <EyeOff /> : <Eye />}</Button></div></div>
       </fieldset>
       {error && <p role="alert" className="field-error">{error}</p>}
       <DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button disabled={busy}>{busy && <LoaderCircle className="animate-spin" />}Sign in</Button></DialogFooter>
@@ -46,6 +47,7 @@ export function ScheduleLogin({ client, onClose, onSignedIn }: { client: Supabas
 export function SlotEditor({ client, catalog, initial, onClose, onSaved }: {
   client: SupabaseClient; catalog: ScheduleCatalog; initial: { date: string; start: number; end: number; slot?: ScheduleSlot }; onClose: () => void; onSaved: () => void
 }) {
+  const opener = useRef(document.activeElement as HTMLElement | null)
   const [date, setDate] = useState(initial.date)
   const [start, setStart] = useState(initial.start)
   const [end, setEnd] = useState(initial.end)
@@ -53,9 +55,9 @@ export function SlotEditor({ client, catalog, initial, onClose, onSaved }: {
   const [supervisor, setSupervisor] = useState(initial.slot?.supervisor_id ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}><DialogContent className="max-h-[90dvh] overflow-auto sm:max-w-md">
+  return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}><DialogContent className="muc-schedule-dialog" onCloseAutoFocus={(event) => { if (opener.current?.isConnected) { event.preventDefault(); opener.current.focus() } }}>
     <DialogHeader><DialogTitle>{initial.slot ? 'Edit available slot' : 'Open available slot'}</DialogTitle><DialogDescription>Two places per slot. All times are in WIB.</DialogDescription></DialogHeader>
-    <form className="grid gap-4" onSubmit={async (event) => {
+    <form className="muc-schedule-form" onSubmit={async (event) => {
       event.preventDefault(); if (end <= start || !kinds.length) { setError('Choose a valid time and at least one activity.'); return }
       setBusy(true); setError('')
       try {
@@ -68,23 +70,23 @@ export function SlotEditor({ client, catalog, initial, onClose, onSaved }: {
       <div className="grid gap-2"><Label htmlFor="muc-slot-date">Date</Label><Input id="muc-slot-date" type="date" min={jakartaDate()} required value={date} onChange={(event) => setDate(event.target.value)} /></div>
       <div className="grid grid-cols-2 gap-3"><AcademicSelect id="muc-slot-start" label="Start" value={String(start)} options={timeOptions.slice(0, -1)} onChange={(value) => { const next = Number(value); setStart(next); setEnd(Math.min(1140, next + end - start)) }} />
         <AcademicSelect id="muc-slot-end" label="End" value={String(end)} options={timeOptions.filter((item) => Number(item.value) > start)} onChange={(value) => setEnd(Number(value))} /></div>
-      <div className="flex gap-2" role="group" aria-label="Slot duration">{[45, 60, 90, 120].map((minutes) => <Button key={minutes} type="button" size="sm" variant={end - start === minutes ? 'secondary' : 'outline'} disabled={start + minutes > 1140} onClick={() => setEnd(start + minutes)}>{minutes} min</Button>)}</div>
-      <fieldset className="grid gap-2"><legend className="mb-2 text-sm font-medium">Allowed activities</legend>{scheduleKinds.map((kind) => <label key={kind} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={kinds.includes(kind)} onChange={(event) => setKinds(event.target.checked ? [...kinds, kind] : kinds.filter((value) => value !== kind))} />{kind}</label>)}</fieldset>
+      <fieldset className="muc-schedule-duration"><legend>Duration</legend><div role="group" aria-label="Slot duration">{[45, 60, 90, 120].map((minutes) => <Button key={minutes} type="button" size="sm" variant="outline" aria-pressed={end - start === minutes} disabled={start + minutes > 1140} onClick={() => setEnd(start + minutes)}>{minutes} min</Button>)}</div></fieldset>
+      <fieldset className="muc-schedule-activity-options"><legend>Allowed activities</legend><ToggleGroup type="multiple" value={kinds} onValueChange={setKinds} disabled={busy} variant="outline" aria-label="Allowed activities">{scheduleKinds.map((kind) => <ToggleGroupItem key={kind} value={kind}>{kind}</ToggleGroupItem>)}</ToggleGroup></fieldset>
       <AcademicPicker id="muc-slot-supervisor" label="Supervisor (optional)" value={supervisor} options={[{ id: '', name: 'Not assigned' }, ...catalog.teachers]} onChange={setSupervisor} />
     </fieldset>{error && <p role="alert" className="field-error">{error}</p>}<DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button disabled={busy}>{busy ? 'Saving…' : 'Save slot'}</Button></DialogFooter></form>
   </DialogContent></Dialog>
 }
 
-export function BookingEditor({ client, slot, catalog, onClose, onSaved }: { client: SupabaseClient; slot: ScheduleSlot; catalog: ScheduleCatalog; onClose: () => void; onSaved: () => void }) {
+export function BookingEditor({ client, slot, catalog, onClose, onSaved, returnFocus }: { client: SupabaseClient; slot: ScheduleSlot; catalog: ScheduleCatalog; onClose: () => void; onSaved: () => void; returnFocus?: () => void }) {
   const [teacher, setTeacher] = useState('')
   const [module, setModule] = useState('')
   const [kind, setKind] = useState(slot.kinds[0])
   const [lesson, setLesson] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}><DialogContent className="max-h-[90dvh] overflow-auto sm:max-w-md">
-    <DialogHeader><DialogTitle>Book a place</DialogTitle><DialogDescription>{slot.date} · {Math.floor(slot.start / 60)}:{String(slot.start % 60).padStart(2, '0')} WIB · {2 - slot.bookings.length} places left</DialogDescription></DialogHeader>
-    <form className="grid gap-4" onSubmit={async (event) => {
+  return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}><DialogContent className="muc-schedule-dialog" onCloseAutoFocus={(event) => { if (returnFocus) { event.preventDefault(); returnFocus() } }}>
+    <DialogHeader><DialogTitle>Book a place</DialogTitle><DialogDescription>{scheduleDateLabel(slot.date)} · {timeLabel(slot.start)}–{timeLabel(slot.end)} WIB</DialogDescription></DialogHeader>
+    <form className="muc-schedule-form" onSubmit={async (event) => {
       event.preventDefault(); if (!teacher || !module || !lesson.trim()) { setError('Choose a teacher, module and lesson.'); return }
       setBusy(true); setError('')
       try {
@@ -105,12 +107,16 @@ export function BookingEditor({ client, slot, catalog, onClose, onSaved }: { cli
 export function CancellationForm({ client, booking, request, approve, onClose, onSaved }: {
   client: SupabaseClient; booking?: ScheduleBooking; request?: ScheduleRequest; approve?: boolean; onClose: () => void; onSaved: () => void
 }) {
+  const opener = useRef(document.activeElement as HTMLElement | null)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}><DialogContent>
+  return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}><DialogContent className="muc-schedule-dialog" onCloseAutoFocus={(event) => {
+    const target = opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>('.muc-schedule-detail [data-slot="dialog-close"], .muc-schedule-tabs button[aria-pressed="true"]')
+    if (target) { event.preventDefault(); target.focus() }
+  }}>
     <DialogHeader><DialogTitle>{request ? approve ? 'Approve cancellation' : 'Reject cancellation' : 'Request cancellation'}</DialogTitle><DialogDescription>{(request ?? booking)?.teacher} · {(request ?? booking)?.module}</DialogDescription></DialogHeader>
-    <form className="grid gap-4" onSubmit={async (event) => {
+    <form className="muc-schedule-form" onSubmit={async (event) => {
       event.preventDefault(); setBusy(true); setError('')
       try {
         const result = request ? await client.rpc('muc_schedule_resolve_cancel', { booking_id: request.id, expected_revision: request.revision, approve, reason })
@@ -120,8 +126,10 @@ export function CancellationForm({ client, booking, request, approve, onClose, o
       } catch (error) { setError(scheduleError(error)) }
       finally { setBusy(false) }
     }}>
-      <Label htmlFor="muc-cancellation-reason">{request ? 'Decision reason' : 'Cancellation reason'}</Label><Textarea id="muc-cancellation-reason" required minLength={3} maxLength={1000} disabled={busy} value={reason} onChange={(event) => setReason(event.target.value)} />
-      {error && <p role="alert" className="field-error">{error}</p>}<DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Back</Button><Button disabled={busy}>{busy ? 'Saving…' : request ? 'Save decision' : 'Send request'}</Button></DialogFooter>
+      {!request && <p className="muc-schedule-notice">Your place stays reserved until the coordinator approves your cancellation.</p>}
+      {request && <p className="muc-schedule-notice">{approve ? 'Approving releases this teacher’s place. The other booking stays unchanged.' : 'Rejecting keeps this teacher’s booking.'}</p>}
+      <div className="grid gap-2"><Label htmlFor="muc-cancellation-reason">{request ? 'Decision reason' : 'Cancellation reason'}</Label><Textarea id="muc-cancellation-reason" required minLength={3} maxLength={1000} disabled={busy} value={reason} onChange={(event) => setReason(event.target.value)} /></div>
+      {error && <p role="alert" className="field-error">{error}</p>}<DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Back</Button><Button disabled={busy}>{busy ? 'Saving…' : request ? approve ? 'Approve cancellation' : 'Reject cancellation' : 'Send request'}</Button></DialogFooter>
     </form>
   </DialogContent></Dialog>
 }

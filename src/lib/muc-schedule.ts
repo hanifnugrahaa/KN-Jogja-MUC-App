@@ -30,6 +30,21 @@ export function dateKey(date: Date) {
 export function addDays(date: string, count: number) {
   const next = new Date(date + 'T12:00:00Z'); next.setUTCDate(next.getUTCDate() + count); return dateKey(next)
 }
+export function scheduleDateLabel(date: string) {
+  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(date + 'T12:00:00Z'))
+}
+export function scheduleWeekLabel(week: string) {
+  const end = addDays(week, 6)
+  return week.slice(0, 4) === end.slice(0, 4)
+    ? `${scheduleDateLabel(week).replace(/ \d{4}$/, '')} – ${scheduleDateLabel(end)}`
+    : `${scheduleDateLabel(week)} – ${scheduleDateLabel(end)}`
+}
+export function scheduleSlotDefault(week: string, today: string, minute: number) {
+  let date = week < today ? today : week
+  let start = date === today ? Math.max(600, (Math.floor(minute / 15) + 1) * 15) : 600
+  if (start >= 1140) { date = addDays(date, 1); start = 600 }
+  return { date, start, end: Math.min(1140, start + 60) }
+}
 export function monthWeeks(month: string) {
   const first = month + '-01'
   const weekday = new Date(first + 'T12:00:00Z').getUTCDay()
