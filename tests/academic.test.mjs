@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { monthRange, readiness, readAcademicRows } from '../src/lib/academic.ts'
+import { moduleSchema, monthRange, readiness, readAcademicRows } from '../src/lib/academic.ts'
 import { whatsappLink } from '../src/lib/whatsapp.ts'
+
+test('module ages accept exact holiday-camp ranges alongside regular ranges', () => {
+  const module = { id: '55000000-0000-4000-8000-000000000001', name: 'HC AI Fitness Lab', track: 'JK', active: true }
+  for (const age_range of ['4-7', '8-11', '8-12', '12-17', '13-17']) assert.equal(moduleSchema.parse({ ...module, age_range }).age_range, age_range)
+  assert.equal(moduleSchema.safeParse({ ...module, age_range: '6-8' }).success, false)
+})
 
 test('WhatsApp links normalize Indonesian mobile numbers and reject malformed contacts', () => {
   for (const value of ['0812-3456-7890', '81234567890', '+62 812 3456 7890', '6281234567890']) {

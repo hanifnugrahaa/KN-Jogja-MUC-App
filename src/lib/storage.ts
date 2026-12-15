@@ -4,9 +4,9 @@ import { z } from 'zod'
 
 const key = 'koding-next-muc-v1'
 const legacyOwnerKey = key + ':legacy-owner'
-export const moduleAgeLabels = { '4-7': '4–7', '8-12': '8–12', '13-17': '13–17' } as const
+export const moduleAgeLabels = { '4-7': '4–7', '8-11': '8–11', '8-12': '8–12', '12-17': '12–17', '13-17': '13–17' } as const
 const entryName = z.string().trim().min(1).max(120)
-const directoryEntry = z.object({ name: entryName, age: z.enum(['4-7', '8-12', '13-17', '12-16', 'both']).optional()
+const directoryEntry = z.object({ name: entryName, age: z.enum(['4-7', '8-11', '8-12', '12-17', '13-17', '12-16', 'both']).optional()
   .transform((age) => age === '12-16' ? '13-17' as const : age === 'both' ? undefined : age).optional() })
 export type DirectoryEntry = z.infer<typeof directoryEntry>
 export type Directory = 'teacher' | 'module'

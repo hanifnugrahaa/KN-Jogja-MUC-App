@@ -179,7 +179,7 @@ export function DirectoryField({ id, directory, value, onChange, onBlur, inputRe
               <select id={inputId + '-age'} value={age ?? ''} disabled={saving} className="h-8 rounded-lg border border-input bg-background px-2"
                 onChange={(event) => {
                   const next = event.target.value
-                  setAge(next === '4-7' || next === '8-12' || next === '13-17' ? next : undefined)
+                  setAge(next === '4-7' || next === '8-11' || next === '8-12' || next === '12-17' || next === '13-17' ? next : undefined)
                 }}>
                 <option value="">Unspecified</option>
                 {Object.entries(moduleAgeLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
