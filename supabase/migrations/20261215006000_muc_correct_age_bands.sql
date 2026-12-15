@@ -1,4 +1,5 @@
 -- Apply after deploying the client that reads canonical ages (with legacy compatibility).
+begin;
 lock table public.muc_modules in share row exclusive mode;
 update public.muc_modules set age_range='6-8',track='LK'
  where active and name in ('Games & Apps','Robot','STEAM & Coding','Coding with Math','Computer Programming','Active AI');
@@ -28,3 +29,4 @@ do $$ begin
  if exists(select from public.muc_modules where active and (age_range is null or track is null)) then raise exception 'Incomplete module metadata'; end if;
 end $$;
 select track,age_range,count(*) as modules from public.muc_modules where active group by track,age_range order by age_range;
+commit;
