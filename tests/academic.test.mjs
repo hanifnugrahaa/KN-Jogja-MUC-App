@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { moduleSchema, monthRange, readiness, readAcademicRows } from '../src/lib/academic.ts'
+import { academicStateLabel, moduleSchema, monthRange, readiness, readAcademicRows } from '../src/lib/academic.ts'
 import { whatsappLink } from '../src/lib/whatsapp.ts'
 import { moduleAgeOptions, normalizeModuleAge } from '../src/lib/module-ages.ts'
+
+test('academic status display preserves domain meanings and handles unfamiliar server states', () => {
+  assert.equal(academicStateLabel('no_show'), 'No students attended')
+  assert.equal(academicStateLabel('in_progress'), 'In progress')
+  assert.equal(academicStateLabel('awaiting_review'), 'Awaiting review')
+})
 
 test('module ages use the corrected LK and JK bands, including HC', () => {
   const module = { id: '55000000-0000-4000-8000-000000000001', name: 'HC AI Fitness Lab', track: 'JK', active: true }

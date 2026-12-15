@@ -88,7 +88,11 @@ export function sessionLabel(session: Session, today: string, minute: number) {
     (session.session_date === today && session.end_minute <= minute))) return 'Attendance pending'
   if (session.state === 'in_progress' && (session.session_date < today ||
     (session.session_date === today && session.end_minute <= minute))) return 'Completion pending'
-  return { scheduled: 'Scheduled', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled', no_show: 'No students attended' }[session.state]
+  return academicStateLabel(session.state)
+}
+export function academicStateLabel(state: string) {
+  const labels: Record<string, string> = { scheduled: 'Scheduled', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled', no_show: 'No students attended', pending: 'Pending', approved: 'Approved', declined: 'Declined' }
+  return labels[state] ?? state.replaceAll('_', ' ').replace(/^\w/, (letter) => letter.toUpperCase())
 }
 export function academicError(error: unknown) {
   const failure = error as { code?: string; message?: string }

@@ -31,9 +31,11 @@ export function useAcademicRealtime(client: SupabaseClient, refresh: () => void)
     const onReturn = () => { if (document.visibilityState === 'visible') reload() }
     window.addEventListener('online', reload)
     document.addEventListener('visibilitychange', onReturn)
+    const fallback = window.setInterval(onReturn, 30_000)
     return () => {
       disposed = true
       window.clearTimeout(timer)
+      window.clearInterval(fallback)
       window.removeEventListener('online', reload)
       document.removeEventListener('visibilitychange', onReturn)
       if (channel) closingChannels.set(client, client.removeChannel(channel).then(() => undefined))

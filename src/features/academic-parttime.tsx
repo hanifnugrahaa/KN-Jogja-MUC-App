@@ -3,7 +3,8 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { Activity } from '@/lib/academic'
-import { monthRange } from '@/lib/academic'
+import { academicStateLabel, monthRange } from '@/lib/academic'
+import { formatDate } from '@/lib/evaluation'
 
 type RecapRow = { teacher: string; teacherId: string; category: string; unit: string; entries: { activity: Activity; amount: number }[] }
 export function AcademicParttime({ activities, month }: { activities: Activity[]; month: string }) {
@@ -24,8 +25,9 @@ export function AcademicParttime({ activities, month }: { activities: Activity[]
   const amountText = (value: number) => new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 }).format(value)
   const approved = activities.filter((row) => row.cancellation && row.compensation_state === 'approved').reduce((total, row) => total + (row.compensation_rupiah ?? 0), 0)
   return <div className="grid gap-3">
+    <p className="academic-scroll-hint">Scroll horizontally to view all dates.</p>
     <div className="overflow-hidden rounded-lg border bg-white">
-      <Table aria-label="Monthly part-time recap" className="academic-recap">
+      <Table aria-label="Monthly part-time recap" className="academic-recap" scrollLabel="Monthly part-time recap. Scroll horizontally to view all dates.">
         <TableHeader><TableRow><TableHead className="sticky left-0 z-10 bg-white">Teacher / activity</TableHead>
           {days.map((day) => <TableHead key={day} className="text-center">{Number(day.slice(-2))}</TableHead>)}<TableHead className="text-right">Total</TableHead>
         </TableRow></TableHeader>
@@ -48,11 +50,11 @@ export function AcademicParttime({ activities, month }: { activities: Activity[]
     <p className="text-xs text-muted-foreground">Class counts, activity hours, and cancellation sessions use separate rows. CC/HC and unconfirmed no-shows are listed for review.</p>
     <Dialog open={!!selected} onOpenChange={(open) => { if (!open) setSelected(undefined) }}>
       <DialogContent className="sm:max-w-xl"><DialogHeader><DialogTitle>{selected?.row.teacher} · {selected?.row.category}</DialogTitle>
-        <DialogDescription>{selected?.date} · {selected?.row.unit}</DialogDescription></DialogHeader>
+        <DialogDescription>{selected && formatDate(selected.date)} · {selected?.row.unit}</DialogDescription></DialogHeader>
         <Table><TableHeader><TableRow><TableHead>Module</TableHead><TableHead>Recorded activity</TableHead><TableHead>Value</TableHead></TableRow></TableHeader>
           <TableBody>{selected?.row.entries.filter(({ activity }) => activity.session_date === selected.date).map(({ activity, amount }) =>
             <TableRow key={activity.session_id}><TableCell className="whitespace-normal">{activity.module_name}</TableCell>
-              <TableCell className="whitespace-normal">{activity.kind} · {activity.state}{activity.cancellation ? ' · compensation ' + activity.compensation_state : ''}</TableCell>
+              <TableCell className="whitespace-normal">{activity.kind} · {academicStateLabel(activity.state)}{activity.cancellation ? ' · compensation ' + academicStateLabel(activity.compensation_state) : ''}</TableCell>
               <TableCell>{amountText(amount)}</TableCell></TableRow>)}</TableBody></Table>
       </DialogContent>
     </Dialog>

@@ -4,7 +4,14 @@
 .academic-toolbar > :last-child { margin-left: auto; }
 .academic-recap td, .academic-recap th { font-variant-numeric: tabular-nums; }
 .academic-teacher-shell { min-height: 100dvh; background: var(--background); }
+.academic-directory-tools { font-size:12px; color:var(--muted-foreground); }
+.academic-scroll-hint { display:none; font-size:12px; color:var(--muted-foreground); }
+.academic-directory-tools summary { width:fit-content; cursor:pointer; padding:8px 0; }
+.academic-directory-tools > button { margin-top:4px; }
+.academic-workspace [data-slot=table-container]:focus-visible { outline:2px solid var(--ring); outline-offset:-2px; }
+.academic-workspace [data-slot=table-container][role=region] { scrollbar-width:thin; scrollbar-color:#b4c4d6 var(--muted); }
 @media (max-width: 600px) {
+  .academic-scroll-hint { display:block; }
   .academic-toolbar > :last-child { margin-left: 0; }
   .academic-workspace [data-slot=table-container] { max-width: 100%; }
 }

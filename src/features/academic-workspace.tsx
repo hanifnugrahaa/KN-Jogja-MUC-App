@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
-import { Plus, RefreshCw, LogOut, KeyRound } from 'lucide-react'
+import { Plus, LogOut, KeyRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -72,12 +72,9 @@ export default function AcademicWorkspace({ client, view, coordinator, teacherId
           onChange={(event) => { if (event.target.value) setMonth(event.target.value) }} /></div>}
       {coordinator && (view === 'daily' || view === 'parttime') && <AcademicPicker id="academic-teacher-filter" label="Teacher" value={teacher}
         options={[{ id: '', name: 'All teachers' }, ...data.teachers]} onChange={setTeacher} />}
-      <div className="flex items-center gap-2 self-end">
-        <span className="text-xs text-muted-foreground" role="status">{connected ? 'Live updates connected' : 'Live updates reconnecting'}</span>
-        <Button variant="outline" size="icon" aria-label="Refresh academic data" onClick={refresh}><RefreshCw /></Button>
-      </div>
+      {!connected && <span className="text-xs text-muted-foreground" role="status">Automatic updates reconnecting…</span>}
     </div>
-    {error && <p role="alert" className="field-error">{error}</p>}
+    {error && <div className="flex flex-wrap items-center gap-2" role="alert"><p className="field-error">{error}</p><Button variant="outline" size="sm" onClick={refresh}>Try again</Button></div>}
     {loading && <p role="status" className="helper-text">Loading academic data…</p>}
     {!loading && view === 'daily' && <>
       {teacherId && date === clock.today && clock.minute >= 540 && clock.minute < 1140 &&
@@ -144,7 +141,7 @@ export default function AcademicWorkspace({ client, view, coordinator, teacherId
       {data.teachers.some((entry) => entry.employment_type === 'unspecified') && <p role="status" className="text-sm text-amber-800">Classify teachers as part-time or full-time in Academic Directory to include them in this recap.</p>}
       <AcademicParttime month={month} activities={data.activities.filter((entry) => entry.employment_type === 'part_time' && (!teacher || entry.teacher_id === teacher))} />
     </>}
-    {view === 'attendance' && <AcademicAttendanceSheet client={client} data={data} month={month} refreshKey={data.attendance} />}
+    {view === 'attendance' && <AcademicAttendanceSheet client={client} data={data} month={month} refreshKey={data.attendance} loadingSessions={loading} />}
     {(create || editing) && <AcademicSessionForm client={client} data={data} date={date} original={editing}
       onClose={() => { setCreate(false); setEditing(undefined) }} onSaved={refresh} />}
     {attendance && <AcademicAttendanceDialog client={client} initial={attendance} initialAttendance={data.attendance.filter((row) => row.session_id === attendance.id)}

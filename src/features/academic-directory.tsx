@@ -55,7 +55,6 @@ export function AcademicDirectory({ client, data, refresh }: { client: SupabaseC
       </ToggleGroup>
       <div className="flex flex-wrap gap-2">
         <DirectoryImportDialog key={directory} client={client} directory={directory} existing={data[directory]} onImported={refresh} />
-        <Button variant="outline" disabled={busy} onClick={() => void importDirectory()}><Download /> Import browser directory</Button>
         <Button onClick={() => { setEditing({ name: '', active: true }); setError('') }}><Plus /> Add {singular}</Button>
       </div>
     </div>
@@ -84,9 +83,10 @@ export function AcademicDirectory({ client, data, refresh }: { client: SupabaseC
       <span className="text-xs text-muted-foreground">{page + 1} / {Math.max(1, Math.ceil(rows.length / 10))}</span>
       <Button variant="outline" size="sm" disabled={(page + 1) * 10 >= rows.length} onClick={() => setPage(page + 1)}>Next</Button>
     </div>
+    <details className="academic-directory-tools"><summary>Browser data tools</summary><Button variant="ghost" disabled={busy} onClick={() => void importDirectory()}><Download />Import browser directory</Button></details>
     <Dialog open={!!editing} onOpenChange={(open) => { if (!open && !busy) setEditing(undefined) }}>
       <DialogContent><DialogHeader><DialogTitle>{editing?.id ? 'Edit' : 'Add'} {singular}</DialogTitle>
-        <DialogDescription>Archived records remain available in historical sessions.</DialogDescription></DialogHeader>
+        <DialogDescription className={editing?.id ? undefined : 'sr-only'}>{editing?.id ? 'Archived records remain available in historical sessions.' : `Enter the ${singular} details.`}</DialogDescription></DialogHeader>
         {editing && <form className="grid gap-4" onSubmit={async (event) => {
           event.preventDefault()
           const name = directoryName.safeParse(editing.name)
