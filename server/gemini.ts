@@ -1,7 +1,7 @@
 ﻿import type { IncomingMessage, ServerResponse } from 'node:http'
 
 export function geminiNotes(key: string) {
-  return async (req: IncomingMessage, res: ServerResponse) => {
+  return async (req: IncomingMessage & { body?: unknown }, res: ServerResponse) => {
     function reply(status: number, body: { notes: string } | { error: string }) {
       res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
       res.end(JSON.stringify(body))
@@ -13,18 +13,23 @@ export function geminiNotes(key: string) {
     }
     let notes: string
     try {
-      let size = 0
-      const chunks: Buffer[] = []
-      for await (const chunk of req.iterator({ destroyOnReturn: false })) {
-        size += chunk.length
-        if (size > 25_000) return reply(413, { error: 'Use 4,000 characters or fewer.' })
-        chunks.push(chunk)
+      let input = req.body
+      if (input === undefined) {
+        let size = 0
+        const chunks: Buffer[] = []
+        for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+          size += chunk.length
+          if (size > 25_000) return reply(413, { error: 'Use 4,000 characters or fewer.' })
+          chunks.push(chunk)
+        }
+        input = Buffer.concat(chunks).toString('utf8')
       }
-      const input = JSON.parse(Buffer.concat(chunks).toString('utf8'))
-      if (typeof input?.notes !== 'string' || !input.notes.trim() || input.notes.length > 4000) {
+      if (typeof input === 'string') input = JSON.parse(input)
+      const value = input as { notes?: unknown } | null
+      if (typeof value?.notes !== 'string' || !value.notes.trim() || value.notes.length > 4000) {
         return reply(400, { error: 'Enter between 1 and 4,000 characters.' })
       }
-      notes = input.notes.trim()
+      notes = value.notes.trim()
     } catch {
       return reply(400, { error: 'Could not read the notes.' })
     }

@@ -51,8 +51,15 @@ test('Gemini endpoint validates notes and returns a mocked professional rewrite'
     assert.equal(JSON.parse(options.body).contents[0].parts[0].text, 'opening bagus')
     return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'Pembukaan disampaikan dengan baik.' }] } }] })
   })
-  for (const [key, notes, status] of [['test-key', ' ', 400], ['', 'opening bagus', 503], ['test-key', 'opening bagus', 200]]) {
-    const server = createServer(geminiNotes(key))
+  for (const [key, notes, status, parsed] of [['test-key', ' ', 400], ['', 'opening bagus', 503], ['test-key', 'opening bagus', 200], ['test-key', 'opening bagus', 200, true]]) {
+    const server = createServer(async (req, res) => {
+      if (parsed) {
+        const chunks = []
+        for await (const chunk of req) chunks.push(chunk)
+        req.body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+      }
+      return geminiNotes(key)(req, res)
+    })
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
     try {
       const response = await realFetch('http://127.0.0.1:' + server.address().port, {
@@ -64,5 +71,40 @@ test('Gemini endpoint validates notes and returns a mocked professional rewrite'
       await new Promise((resolve) => server.close(resolve))
     }
   }
-  assert.equal(mock.mock.callCount(), 1)
+  assert.equal(mock.mock.callCount(), 2)
+})
+
+test('production Polish Notes requires coordinator access and accepts parsed Vercel bodies', async (t) => {
+  const { createServer } = await import('node:http')
+  const { default: handler } = await import('../api/polish-notes.ts')
+  const realFetch = globalThis.fetch
+  const keys = ['VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY', 'GEMINI_API_KEY']
+  const saved = keys.map(key => process.env[key])
+  process.env.VITE_SUPABASE_URL = 'https://fixture.example'
+  process.env.VITE_SUPABASE_PUBLISHABLE_KEY = 'test-public-key'
+  process.env.GEMINI_API_KEY = 'test-gemini-key'
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url.endsWith('/rpc/muc_is_trainer')) return Response.json(options.headers.Authorization === 'Bearer coordinator')
+    return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'Pembukaan disampaikan dengan baik.' }] } }] })
+  })
+  const server = createServer(async (req, res) => {
+    const chunks = []
+    for await (const chunk of req) chunks.push(chunk)
+    req.body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    await handler(req, res)
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  try {
+    for (const [token, status] of [['', 401], ['teacher', 403], ['coordinator', 200]]) {
+      const response = await realFetch('http://127.0.0.1:' + server.address().port, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+        body: JSON.stringify({ notes: 'opening bagus' }),
+      })
+      assert.equal(response.status, status)
+      if (status === 200) assert.equal((await response.json()).notes, 'Pembukaan disampaikan dengan baik.')
+    }
+  } finally {
+    await new Promise(resolve => server.close(resolve))
+    keys.forEach((key, index) => { if (saved[index] === undefined) delete process.env[key]; else process.env[key] = saved[index] })
+  }
 })

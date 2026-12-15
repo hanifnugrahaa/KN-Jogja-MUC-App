@@ -1,6 +1,6 @@
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { toast } from 'sonner'
-import { CalendarDays, ClipboardList, Info, MessageSquareText, UserRound } from 'lucide-react'
+import { CalendarDays, ClipboardList, Info, LoaderCircle, MessageSquareText, UserRound } from 'lucide-react'
 import { useState } from 'react'
 import { Controller } from 'react-hook-form'
 import type { UseFormReturn } from 'react-hook-form'
@@ -16,6 +16,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { assess, detailFields, formatDate, localDate, ratingLabels } from '@/lib/evaluation'
 import type { Evaluation } from '@/lib/evaluation'
 import { DirectoryField } from './directory-field'
+import { supabase } from '@/lib/supabase'
 
 type Props = { form: UseFormReturn<Evaluation>; result: ReturnType<typeof assess>; notes: string }
 
@@ -52,12 +53,15 @@ export function EvaluationForm({ form, result, notes }: Props) {
   const [polishing, setPolishing] = useState(false)
 
   async function requestPolish() {
+    if (polishing || !notes.trim()) return
     setPolishing(true)
     try {
+      const token = (await supabase?.auth.getSession())?.data.session?.access_token
       const response = await fetch('/api/polish-notes', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
         body: JSON.stringify({ notes }),
+        signal: AbortSignal.timeout(35_000),
       })
       const result = await response.json()
       if (!response.ok || typeof result.notes !== 'string') {
@@ -69,7 +73,8 @@ export function EvaluationForm({ form, result, notes }: Props) {
       }
       setPolished(result.notes)
     } catch (error) {
-      toast.error(error instanceof Error && !(error instanceof SyntaxError) ? error.message : 'The Gemini endpoint is unavailable.')
+      toast.error(error instanceof DOMException && error.name === 'TimeoutError' ? 'Polishing timed out. Please try again.'
+        : error instanceof Error && !(error instanceof SyntaxError) ? error.message : 'The notes service is unavailable. Please try again.')
     } finally {
       setPolishing(false)
     }
@@ -162,11 +167,9 @@ export function EvaluationForm({ form, result, notes }: Props) {
           {errors.notes && <p className="field-error" id="notes-error">{errors.notes.message}</p>}
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             <Dialog open={polished !== null} onOpenChange={(open) => { if (!open) setPolished(null) }}>
-              <DialogTrigger asChild>
-                <Button type="button" variant="outline" disabled={polishing || !notes.trim()} onClick={() => void requestPolish()}>
-                  <span aria-hidden="true" className="rounded border border-primary/30 bg-accent px-1 text-xs font-semibold text-primary">AI</span> {polishing ? 'Polishing?' : 'Polish Notes'}
+                <Button type="button" variant="outline" aria-busy={polishing} disabled={polishing || !notes.trim()} onClick={() => void requestPolish()}>
+                  {polishing ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <span aria-hidden="true" className="rounded border border-primary/30 bg-accent px-1 text-xs font-semibold text-primary">AI</span>} {polishing ? 'Polishing…' : 'Polish Notes'}
                 </Button>
-              </DialogTrigger>
               <DialogContent>
                 <DialogHeader>
                   <DialogTitle>Review Polished Notes</DialogTitle>
