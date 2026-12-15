@@ -52,7 +52,7 @@ export function EvaluationHistory({ records, onEdit, onDuplicate, onPreview, onD
         <div className={publicControls ? 'public-results-tools' : undefined}>
           <div className="search">
             <Search size={17} />
-            <Input aria-label="Search evaluations" placeholder={publicControls ? 'Search teacher, or module' : 'Search evaluations…'}
+            <Input aria-label="Search evaluations" placeholder={publicControls ? 'Search evaluations' : 'Search evaluations…'}
               value={query} maxLength={publicControls ? 120 : undefined}
               onChange={(event) => (publicControls?.onQuery ?? setLocalQuery)(event.target.value)} />
           </div>

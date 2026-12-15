@@ -2,10 +2,11 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { ShareEvaluation } from '@/features/share-evaluation'
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
-  ChartNoAxesColumnIncreasing, ChevronRight, ClipboardCheck, HardDrive, FilePlus2, FileText, Globe, History, Info, LayoutGrid, LogOut,
+  CalendarDays, ChartNoAxesColumnIncreasing, ChevronRight, ClipboardCheck, HardDrive, FilePlus2, FileText, Globe, History, Info, LayoutGrid, LogOut,
   Menu, RotateCcw, Save, Settings2,
 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { Accordion } from 'radix-ui'
 import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import {
@@ -29,24 +30,43 @@ import { reportData } from '@/lib/report'
 import type { Report } from '@/lib/report'
 import { loadLocalSignature, loadPublishedSignature } from '@/lib/report-signature'
 import { loadEvaluationHistory, savePrivateEvaluations } from '@/lib/shared-history'
-import { loadWorkspace, saveWorkspace } from '@/lib/storage'
+import { loadDirectory, loadWorkspace, saveWorkspace } from '@/lib/storage'
+import { academicLabels, academicViews } from '@/lib/academic'
 
 const Analytics = lazy(() => import('@/features/analytics'))
+const WeeklySchedule = lazy(() => import('@/features/weekly-schedule'))
+const AcademicWorkspace = lazy(() => import('@/features/academic-workspace'))
 
 const pages = {
   evaluation: { label: 'New Evaluation', icon: FilePlus2, description: 'Assess a coding teacher candidate’s live MUC session.' },
   history: { label: 'Evaluation History', icon: History, description: 'Find, manage, and export saved MUC evaluations.' },
   analytics: { label: 'Analytics', icon: ChartNoAxesColumnIncreasing, description: 'Review scores and recommendations by teacher and month.' },
+  schedule: { label: 'Weekly Schedule', icon: CalendarDays, description: 'Manage the recurring room schedule and see which classes are scheduled now.' },
+  daily: { label: academicLabels.daily, icon: CalendarDays, description: 'Monitor dated sessions, room usage, and recorded attendance.' },
+  attendance: { label: academicLabels.attendance, icon: ClipboardCheck, description: 'Review student attendance by term and lesson, trial, and training activities.' },
+  availability: { label: academicLabels.availability, icon: CalendarDays, description: 'Confirm when teachers are available to teach.' },
+  parttime: { label: academicLabels.parttime, icon: History, description: 'Review completed classes, training hours, and cancellation compensation.' },
+  directory: { label: academicLabels.directory, icon: LayoutGrid, description: 'Manage teachers, students, and JK/LK module categories.' },
   settings: { label: 'Settings', icon: Settings2, description: 'Configure how final scores translate into recommendations.' },
 }
 type Page = keyof typeof pages
 
+const navigationGroups = {
+  muc: { label: 'MUC', icon: ClipboardCheck, pages: ['evaluation', 'history', 'analytics', 'settings'] },
+  scheduling: { label: 'Scheduling', icon: CalendarDays, pages: ['schedule', 'daily', 'attendance', 'availability', 'parttime', 'directory'] },
+} satisfies Record<string, { label: string; icon: typeof CalendarDays; pages: Page[] }>
+
+function pageGroup(page: Page) {
+  return navigationGroups.muc.pages.some((key) => key === page) ? 'muc' : 'scheduling'
+}
+
 function currentPage(): Page {
   const hash = window.location.hash.slice(1)
-  return hash === 'history' || hash === 'analytics' || hash === 'settings' ? hash : 'evaluation'
+  return Object.hasOwn(pages, hash) ? hash as Page : 'evaluation'
 }
 
 function Sidebar({ page, onNavigate, onSignOut }: { page: Page; onNavigate: (opensEvaluation: boolean) => void; onSignOut?: () => Promise<void> }) {
+  const activeGroup = pageGroup(page)
   return (
     <div className="sidebar-inner">
       <div className="sidebar-brand">
@@ -54,15 +74,34 @@ function Sidebar({ page, onNavigate, onSignOut }: { page: Page; onNavigate: (ope
       </div>
       <div className="sidebar-identity">
         <span className="sidebar-identity-icon"><ClipboardCheck size={19} /></span>
-        <div><strong>MUC</strong><span>Evaluation System</span></div>
+        <div><strong>Academic Workspace</strong><span>MUC &amp; Scheduling</span></div>
       </div>
       <nav aria-label="Main navigation" className="navigation">
         <p>WORKSPACE</p>
-        {Object.entries(pages).map(([key, { label, icon: Icon }]) => (
-          <a key={key} href={'#' + key} aria-current={key === page ? 'page' : undefined} onClick={() => onNavigate(key === 'evaluation')}>
-            <Icon size={18} /><span>{label}</span>{key === page && <ChevronRight className="navigation-chevron" size={15} />}
-          </a>
-        ))}
+        <Accordion.Root key={activeGroup} type="single" collapsible defaultValue={activeGroup} className="navigation-groups">
+          {Object.entries(navigationGroups).map(([group, { label, icon: Icon, pages: groupPages }]) => (
+            <Accordion.Item key={group} value={group}>
+              <Accordion.Header>
+                <Accordion.Trigger className="navigation-group-trigger" data-active={group === activeGroup || undefined}>
+                  <Icon size={18} aria-hidden="true" /><span>{label}</span>
+                  <ChevronRight className="navigation-group-chevron" size={15} aria-hidden="true" />
+                </Accordion.Trigger>
+              </Accordion.Header>
+              <Accordion.Content className="navigation-group-content">
+                <div className="navigation-submenu">
+                  {groupPages.map((key) => {
+                    const { label, icon: PageIcon } = pages[key]
+                    return (
+                      <a key={key} href={'#' + key} aria-current={key === page ? 'page' : undefined} onClick={() => onNavigate(key === 'evaluation')}>
+                        <PageIcon size={16} aria-hidden="true" /><span>{label}</span>
+                      </a>
+                    )
+                  })}
+                </div>
+              </Accordion.Content>
+            </Accordion.Item>
+          ))}
+        </Accordion.Root>
       </nav>
       <div className="sidebar-footer">
         {onSignOut && (
@@ -121,6 +160,12 @@ export default function App({ portal }: { portal?: { client: SupabaseClient; use
   const privatePending = !!client && privateHistory?.revision !== syncRevision
   const historyPending = privatePending || (!!client && !sharedHistory)
   const isSubmitting = form.formState.isSubmitting
+
+  useEffect(() => {
+    if (!client) return
+    void client.rpc('muc_import_academic_directory', { teachers: loadDirectory('teacher'), modules: loadDirectory('module'), initial_only: true })
+      .then(({ error }) => { if (error) toast.error('Academic directory import failed. Retry from Academic Directory.') })
+  }, [client])
 
   useEffect(() => {
     if (!client || !owner) return
@@ -354,7 +399,7 @@ export default function App({ portal }: { portal?: { client: SupabaseClient; use
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
           <SheetContent side="left" className="mobile-sidebar" onCloseAutoFocus={(event) => { event.preventDefault(); mobileMenu.current?.focus() }}>
             <SheetTitle className="sr-only">Workspace navigation</SheetTitle>
-            <SheetDescription className="sr-only">Navigate the evaluation workspace.</SheetDescription>
+            <SheetDescription className="sr-only">Navigate MUC and scheduling.</SheetDescription>
             <Sidebar page={page} onSignOut={portal?.signOut} onNavigate={(opensEvaluation) => { setMobileOpen(false); if (opensEvaluation) startEvaluation() }} />
           </SheetContent>
         </Sheet>
@@ -364,7 +409,7 @@ export default function App({ portal }: { portal?: { client: SupabaseClient; use
               <Button ref={mobileMenu} variant="ghost" size="icon" className="mobile-menu" aria-label="Open navigation" onClick={() => setMobileOpen(true)}><Menu /></Button>
               <Breadcrumb>
                 <BreadcrumbList>
-                  <BreadcrumbItem><LayoutGrid size={15} /><span className="breadcrumb-home">Workspace</span></BreadcrumbItem>
+                  <BreadcrumbItem><LayoutGrid size={15} /><span className="breadcrumb-home">{navigationGroups[pageGroup(page)].label}</span></BreadcrumbItem>
                   <BreadcrumbSeparator />
                   <BreadcrumbItem><BreadcrumbPage>{title}</BreadcrumbPage></BreadcrumbItem>
                 </BreadcrumbList>
@@ -438,7 +483,15 @@ export default function App({ portal }: { portal?: { client: SupabaseClient; use
                 <Analytics records={history} incomplete={importFailed || !!privateHistory?.incomplete || !!sharedHistory?.incomplete} />
               </Suspense>
             )}
+            {page === 'schedule' && (
+              <Suspense fallback={<p className="helper-text" role="status">Loading schedule…</p>}>
+                {client ? <WeeklySchedule client={client} /> : <p className="helper-text">Connect Supabase and sign in as a trainer to open the schedule.</p>}
+              </Suspense>
+            )}
             {page === 'settings' && <Settings thresholds={thresholds} onSave={saveThresholds} />}
+            {academicViews.map((view) => page === view && client && <Suspense key={view} fallback={<p role="status">Loading workspace…</p>}>
+              <AcademicWorkspace client={client} view={view} coordinator teacherId={null} />
+            </Suspense>)}
           </main>
         </div>
       </div>

@@ -4,9 +4,10 @@ import { z } from 'zod'
 
 const key = 'koding-next-muc-v1'
 const legacyOwnerKey = key + ':legacy-owner'
-export const moduleAgeLabels = { '8-12': '8–12', '12-16': '12–16', both: '8–12 & 12–16' } as const
+export const moduleAgeLabels = { '4-7': '4–7', '8-12': '8–12', '13-17': '13–17' } as const
 const entryName = z.string().trim().min(1).max(120)
-const directoryEntry = z.object({ name: entryName, age: z.enum(['8-12', '12-16', 'both']).optional() })
+const directoryEntry = z.object({ name: entryName, age: z.enum(['4-7', '8-12', '13-17', '12-16', 'both']).optional()
+  .transform((age) => age === '12-16' ? '13-17' as const : age === 'both' ? undefined : age).optional() })
 export type DirectoryEntry = z.infer<typeof directoryEntry>
 export type Directory = 'teacher' | 'module'
 
@@ -20,9 +21,9 @@ const directories: Record<Directory, { key: string; entries: DirectoryEntry[] }>
     entries: [
       ...['2D Games and AI', 'Minecraft I', 'Minecraft II', 'Roblox I', 'Roblox II', 'Unity 2D Game Development',
         'AI - First Steps', 'Mobile Apps Development', 'Vibe Coding', '2D & 3D Design'].map((name) => ({ name, age: '8-12' as const })),
-      { name: 'Cyber Security', age: 'both' },
+      { name: 'Cyber Security' },
       ...['Python First', 'Artificial Intelligence', 'Internet of Things', 'Future Engineer', 'SpaceTech',
-        'Website Dev & Ai', 'JavaScript', 'Python Arcade', 'Unity 3D Development'].map((name) => ({ name, age: '12-16' as const })),
+        'Website Dev & Ai', 'JavaScript', 'Python Arcade', 'Unity 3D Development'].map((name) => ({ name, age: '13-17' as const })),
     ],
   },
 }

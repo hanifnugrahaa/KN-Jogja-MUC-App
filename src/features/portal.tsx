@@ -1,5 +1,5 @@
 import { Eye, EyeOff, Globe, LoaderCircle, LogIn } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import type { SupabaseClient, User } from '@supabase/supabase-js'
 import { toast } from 'sonner'
@@ -19,6 +19,7 @@ import { emptyResultFilters } from './result-controls'
 import type { ResultSort } from './result-controls'
 import { ReportPreview } from './report-preview'
 import App from '@/App'
+const TeacherWorkspace = lazy(() => import('@/features/academic-workspace').then((module) => ({ default: module.TeacherWorkspace })))
 
 function portalRoute() {
   return window.location.pathname.replace(/\/$/, '') === '/trainer' ? '/trainer' : '/'
@@ -167,7 +168,7 @@ function PublicEvaluations({ client, navigating }: { client: SupabaseClient; nav
 
 function TrainerPortal({ client, navigating }: { client: SupabaseClient; navigating: boolean }) {
   const [user, setUser] = useState<User | null | undefined>(undefined)
-  const [access, setAccess] = useState<{ userId: string; trainer: boolean }>()
+  const [access, setAccess] = useState<{ userId: string; trainer: boolean; teacherId?: string }>()
   const [failure, setFailure] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -196,7 +197,13 @@ function TrainerPortal({ client, navigating }: { client: SupabaseClient; navigat
       try {
         const role = await client.rpc('muc_is_trainer')
         if (role.error) throw role.error
-        if (active) setAccess({ userId: userId!, trainer: role.data === true })
+        if (role.data === true) {
+          if (active) setAccess({ userId: userId!, trainer: true })
+        } else {
+          const academic = await client.rpc('muc_academic_identity')
+          if (academic.error) throw academic.error
+          if (active) setAccess({ userId: userId!, trainer: false, teacherId: typeof academic.data?.teacher_id === 'string' ? academic.data.teacher_id : undefined })
+        }
       } catch {
         if (active) setFailure(true)
       }
@@ -260,10 +267,14 @@ function TrainerPortal({ client, navigating }: { client: SupabaseClient; navigat
   }
 
   const trainer = !!user && access?.userId === user.id && access.trainer
-  const recovery = trainer && mode === 'recovery'
+  const teacherAccess = !!user && access?.userId === user.id && !!access.teacherId
+  const recovery = (trainer || teacherAccess) && mode === 'recovery'
   if (trainer && !recovery) {
     return <App key={user.id} portal={{ client, userId: user.id, signOut }} />
   }
+  if (teacherAccess && !recovery) return <Suspense fallback={<PagePreloader />}>
+    <TeacherWorkspace key={user.id} client={client} teacherId={access!.teacherId!} signOut={signOut} />
+  </Suspense>
 
   return (
     <main className="portal-surface trainer-gate">
@@ -280,14 +291,14 @@ function TrainerPortal({ client, navigating }: { client: SupabaseClient; navigat
           <div className="trainer-status space-y-3"><p role="alert">Could not check trainer access.</p><Button variant="outline" onClick={() => void signOut()}>Sign out</Button></div>
         ) : user && !recovery ? (
           <div className="trainer-status space-y-3">
-            <p role="alert">This account does not have trainer access.</p>
+            <p role="alert">This account does not have academic workspace access. Contact the Coordinator Teacher.</p>
             <Button variant="outline" onClick={() => void signOut()}>Sign out</Button>
           </div>
         ) : (
           <Card className="trainer-glass" data-reset={mode === 'request'}>
             <CardHeader className="trainer-card-heading">
               <img className="trainer-card-logo" src={brand.logo} width={94} height={43} alt={brand.name} />
-              <CardTitle><h1>{recovery ? 'Set Trainer Password' : mode === 'request' ? 'Reset Password' : 'Coordinator Teacher Login'}</h1></CardTitle>
+              <CardTitle><h1>{recovery ? 'Set Password' : mode === 'request' ? 'Reset Password' : 'Coordinator & Teacher Login'}</h1></CardTitle>
             </CardHeader>
             <CardContent>
               {mode === 'request' && resetResult && (
@@ -330,6 +341,18 @@ function TrainerPortal({ client, navigating }: { client: SupabaseClient; navigat
                 setShowPassword(false)
                 setResetResult(null)
               }}>{mode === 'request' ? 'Back to sign in' : 'Set or reset password'}</Button>}
+              {!recovery && mode === 'login' && <Button className="trainer-reset" variant="link" disabled={busy || !email.trim()} onClick={async () => {
+                setBusy(true)
+                try {
+                  const allowed = await client.rpc('muc_teacher_email_registered', { email_address: email.trim().toLowerCase() })
+                  if (allowed.error) throw allowed.error
+                  if (!allowed.data) { toast.error('This email is not registered as a teacher. Contact the Coordinator Teacher.'); return }
+                  const result = await client.auth.signInWithOtp({ email: email.trim().toLowerCase(), options: { shouldCreateUser: true, emailRedirectTo: window.location.origin + '/trainer' } })
+                  if (result.error) throw result.error
+                  toast.success('Check your email for the teacher access link. You can set a password after signing in.')
+                } catch { toast.error('Could not send the access link. Try again or contact the Coordinator Teacher.') }
+                finally { setBusy(false) }
+              }}>Teacher first access</Button>}
             </CardContent>
           </Card>
         )}

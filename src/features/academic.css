@@ -1,0 +1,10 @@
+.academic-workspace { display: grid; gap: 16px; min-width: 0; }
+.academic-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.academic-toolbar > .grid { width: min(100%, 220px); }
+.academic-toolbar > :last-child { margin-left: auto; }
+.academic-recap td, .academic-recap th { font-variant-numeric: tabular-nums; }
+.academic-teacher-shell { min-height: 100dvh; background: var(--background); }
+@media (max-width: 600px) {
+  .academic-toolbar > :last-child { margin-left: 0; }
+  .academic-workspace [data-slot=table-container] { max-width: 100%; }
+}
