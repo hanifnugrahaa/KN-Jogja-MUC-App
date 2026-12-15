@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/plus-jakarta-sans";
+@import "lenis/dist/lenis.css";
 
 @theme inline {
     --font-heading: 'Plus Jakarta Sans Variable', sans-serif;

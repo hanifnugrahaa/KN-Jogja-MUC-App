@@ -36,11 +36,13 @@ import { academicLabels, academicViews } from '@/lib/academic'
 const Analytics = lazy(() => import('@/features/analytics'))
 const WeeklySchedule = lazy(() => import('@/features/weekly-schedule'))
 const AcademicWorkspace = lazy(() => import('@/features/academic-workspace'))
+import MucSchedule from '@/features/muc-schedule'
 
 const pages = {
   evaluation: { label: 'New Evaluation', icon: FilePlus2, description: 'Assess a coding teacher candidate’s live MUC session.' },
   history: { label: 'Evaluation History', icon: History, description: 'Find, manage, and export saved MUC evaluations.' },
   analytics: { label: 'Analytics', icon: ChartNoAxesColumnIncreasing, description: 'Review scores and recommendations by teacher and month.' },
+  mucschedule: { label: 'MUC Schedule', icon: CalendarDays, description: 'Open dated teacher development slots and review cancellation requests.' },
   schedule: { label: 'Weekly Schedule', icon: CalendarDays, description: 'Manage the recurring room schedule and see which classes are scheduled now.' },
   daily: { label: academicLabels.daily, icon: CalendarDays, description: 'Monitor dated sessions, room usage, and recorded attendance.' },
   attendance: { label: academicLabels.attendance, icon: ClipboardCheck, description: 'Review student attendance by term and lesson, trial, and training activities.' },
@@ -52,7 +54,7 @@ const pages = {
 type Page = keyof typeof pages
 
 const navigationGroups = {
-  muc: { label: 'MUC', icon: ClipboardCheck, pages: ['evaluation', 'history', 'analytics', 'settings'] },
+  muc: { label: 'MUC', icon: ClipboardCheck, pages: ['evaluation', 'history', 'analytics', 'mucschedule', 'settings'] },
   scheduling: { label: 'Scheduling', icon: CalendarDays, pages: ['schedule', 'daily', 'attendance', 'availability', 'parttime', 'directory'] },
 } satisfies Record<string, { label: string; icon: typeof CalendarDays; pages: Page[] }>
 
@@ -65,7 +67,7 @@ function currentPage(): Page {
   return Object.hasOwn(pages, hash) ? hash as Page : 'evaluation'
 }
 
-function Sidebar({ page, onNavigate, onSignOut }: { page: Page; onNavigate: (opensEvaluation: boolean) => void; onSignOut?: () => Promise<void> }) {
+function Sidebar({ page, onNavigate, onSignOut, pendingRequests }: { page: Page; onNavigate: (opensEvaluation: boolean) => void; onSignOut?: () => Promise<void>; pendingRequests: number }) {
   const activeGroup = pageGroup(page)
   return (
     <div className="sidebar-inner">
@@ -94,6 +96,7 @@ function Sidebar({ page, onNavigate, onSignOut }: { page: Page; onNavigate: (ope
                     return (
                       <a key={key} href={'#' + key} aria-current={key === page ? 'page' : undefined} onClick={() => onNavigate(key === 'evaluation')}>
                         <PageIcon size={16} aria-hidden="true" /><span>{label}</span>
+                        {key === 'mucschedule' && pendingRequests > 0 && <span className="ml-auto rounded bg-primary px-1.5 py-0.5 text-[10px] text-white" aria-label={`${pendingRequests} pending cancellation requests`}>{pendingRequests}</span>}
                       </a>
                     )
                   })}
@@ -136,6 +139,7 @@ export default function App({ portal }: { portal?: { client: SupabaseClient; use
   const [editingId, setEditingId] = useState(workspace.editingId)
   const [thresholds, setThresholds] = useState(workspace.thresholds)
   const [page, setPage] = useState(currentPage)
+  const [pendingScheduleRequests, setPendingScheduleRequests] = useState(0)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [storageError, setStorageError] = useState(error)
   const [report, setReport] = useState<Report | null>(null)
@@ -160,6 +164,18 @@ export default function App({ portal }: { portal?: { client: SupabaseClient; use
   const privatePending = !!client && privateHistory?.revision !== syncRevision
   const historyPending = privatePending || (!!client && !sharedHistory)
   const isSubmitting = form.formState.isSubmitting
+
+  useEffect(() => {
+    if (!client) return
+    let active = true
+    const reload = () => { void client.rpc('muc_schedule_requests').then(({ data, error }) => {
+      if (active && !error && Array.isArray(data)) setPendingScheduleRequests(data.filter((request: { state: string }) => request.state === 'cancellation_requested').length)
+    }) }
+    reload()
+    const channel = client.channel('muc:booking-schedule-count').on('broadcast', { event: 'changed' }, reload).subscribe()
+    const timer = window.setInterval(reload, 30_000)
+    return () => { active = false; window.clearInterval(timer); void client.removeChannel(channel) }
+  }, [client])
 
   useEffect(() => {
     if (!client) return
@@ -395,12 +411,12 @@ export default function App({ portal }: { portal?: { client: SupabaseClient; use
         document.getElementById('main-content')?.focus()
       }}>Skip to content</a>
       <div className="app-shell">
-        <aside className="desktop-sidebar"><Sidebar page={page} onSignOut={portal?.signOut} onNavigate={(opensEvaluation) => { if (opensEvaluation) startEvaluation() }} /></aside>
+        <aside className="desktop-sidebar"><Sidebar page={page} pendingRequests={pendingScheduleRequests} onSignOut={portal?.signOut} onNavigate={(opensEvaluation) => { if (opensEvaluation) startEvaluation() }} /></aside>
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
           <SheetContent side="left" className="mobile-sidebar" onCloseAutoFocus={(event) => { event.preventDefault(); mobileMenu.current?.focus() }}>
             <SheetTitle className="sr-only">Workspace navigation</SheetTitle>
             <SheetDescription className="sr-only">Navigate MUC and scheduling.</SheetDescription>
-            <Sidebar page={page} onSignOut={portal?.signOut} onNavigate={(opensEvaluation) => { setMobileOpen(false); if (opensEvaluation) startEvaluation() }} />
+            <Sidebar page={page} pendingRequests={pendingScheduleRequests} onSignOut={portal?.signOut} onNavigate={(opensEvaluation) => { setMobileOpen(false); if (opensEvaluation) startEvaluation() }} />
           </SheetContent>
         </Sheet>
         <div className="app-workspace">
@@ -489,6 +505,7 @@ export default function App({ portal }: { portal?: { client: SupabaseClient; use
               </Suspense>
             )}
             {page === 'settings' && <Settings thresholds={thresholds} onSave={saveThresholds} />}
+            {page === 'mucschedule' && client && <Suspense fallback={<p role="status">Loading MUC Schedule…</p>}><MucSchedule client={client} /></Suspense>}
             {academicViews.map((view) => page === view && client && <Suspense key={view} fallback={<p role="status">Loading workspace…</p>}>
               <AcademicWorkspace client={client} view={view} coordinator teacherId={null} />
             </Suspense>)}

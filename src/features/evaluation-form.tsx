@@ -21,7 +21,7 @@ import { supabase } from '@/lib/supabase'
 type Props = { form: UseFormReturn<Evaluation>; result: ReturnType<typeof assess>; notes: string }
 
 const calendarEnd = new Date(new Date().getFullYear() + 10, 11)
-const placeholders = { lesson: 'e.g. Variables and Data Types', evaluator: 'e.g. Mr Hanif', branch: 'e.g. Yogyakarta' }
+const placeholders = { lesson: 'e.g. L1-L4', evaluator: 'e.g. Mr Hanif', branch: 'e.g. Yogyakarta' }
 
 function DateField({ value, onChange, onBlur, invalid }: {
   value: string; onChange: (date: string) => void; onBlur: () => void; invalid: boolean
@@ -42,6 +42,9 @@ function DateField({ value, onChange, onBlur, invalid }: {
         <Calendar mode="single" selected={date} defaultMonth={date} autoFocus captionLayout="dropdown"
           startMonth={new Date(1900, 0)} endMonth={calendarEnd}
           onSelect={(next) => { if (next) { onChange(localDate(next)); setOpen(false) } }} />
+        <div className="border-t p-2">
+          <Button type="button" variant="outline" className="w-full" onClick={() => { onChange(localDate(new Date())); setOpen(false) }}>Today</Button>
+        </div>
       </PopoverContent>
     </Popover>
   )

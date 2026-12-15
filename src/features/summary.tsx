@@ -44,7 +44,7 @@ export function Summary({ result, notes, override, onOverride }: {
           <section className="summary-section recommendation">
             <h3><ClipboardCheck size={16} /> Recommendation</h3>
             <RecommendationBadge value={recommendation} />
-            {recommendation ? (
+            {recommendation && (
               <div className="override-field">
                 <Label htmlFor="recommendation-override">Recommendation override</Label>
                 <Select value={override} onValueChange={onOverride}>
@@ -55,7 +55,7 @@ export function Summary({ result, notes, override, onOverride }: {
                   </SelectContent>
                 </Select>
               </div>
-            ) : <p>Rate all eight criteria to generate a recommendation.</p>}
+            )}
           </section>
           {notes.trim() && (
             <section className="summary-section summary-notes">

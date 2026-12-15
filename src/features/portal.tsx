@@ -19,6 +19,8 @@ import { emptyResultFilters } from './result-controls'
 import type { ResultSort } from './result-controls'
 import { ReportPreview } from './report-preview'
 import App from '@/App'
+import { TeacherSubmission } from './teacher-submission'
+import MucSchedule, { MucSchedulePopup } from './muc-schedule'
 const TeacherWorkspace = lazy(() => import('@/features/academic-workspace').then((module) => ({ default: module.TeacherWorkspace })))
 
 function portalRoute() {
@@ -143,9 +145,13 @@ function PublicEvaluations({ client, navigating }: { client: SupabaseClient; nav
       <div className="public-results-inner">
         <header className="public-results-header">
           <img className="public-results-logo" src={brand.logo} width={94} height={43} alt={brand.name} />
+          <div className="flex flex-wrap items-center justify-end gap-2">
+          <TeacherSubmission />
+          <MucSchedulePopup client={client} />
           <Button variant="outline" className="public-dashboard-login" asChild>
             <a href="/trainer"><LogIn aria-hidden="true" />Log In</a>
           </Button>
+          </div>
         </header>
         <h1>MUC Result</h1>
         {error ? <p className="public-results-error" role="alert">Could not load public evaluations. Please reload the page.</p>
@@ -168,7 +174,7 @@ function PublicEvaluations({ client, navigating }: { client: SupabaseClient; nav
 
 function TrainerPortal({ client, navigating }: { client: SupabaseClient; navigating: boolean }) {
   const [user, setUser] = useState<User | null | undefined>(undefined)
-  const [access, setAccess] = useState<{ userId: string; trainer: boolean; teacherId?: string }>()
+  const [access, setAccess] = useState<{ userId: string; trainer: boolean; teacherId?: string; schedule?: boolean }>()
   const [failure, setFailure] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -202,7 +208,9 @@ function TrainerPortal({ client, navigating }: { client: SupabaseClient; navigat
         } else {
           const academic = await client.rpc('muc_academic_identity')
           if (academic.error) throw academic.error
-          if (active) setAccess({ userId: userId!, trainer: false, teacherId: typeof academic.data?.teacher_id === 'string' ? academic.data.teacher_id : undefined })
+          const schedule = await client.rpc('muc_schedule_identity')
+          if (schedule.error) throw schedule.error
+          if (active) setAccess({ userId: userId!, trainer: false, teacherId: typeof academic.data?.teacher_id === 'string' ? academic.data.teacher_id : undefined, schedule: schedule.data.editor === true })
         }
       } catch {
         if (active) setFailure(true)
@@ -251,7 +259,7 @@ function TrainerPortal({ client, navigating }: { client: SupabaseClient; navigat
   }
 
   async function signOut() {
-    const { error } = await client.auth.signOut()
+    const { error } = await client.auth.signOut({ scope: access?.schedule ? 'local' : 'global' })
     if (error) {
       toast.error('Could not sign out. Try again.')
       return
@@ -275,6 +283,10 @@ function TrainerPortal({ client, navigating }: { client: SupabaseClient; navigat
   if (teacherAccess && !recovery) return <Suspense fallback={<PagePreloader />}>
     <TeacherWorkspace key={user.id} client={client} teacherId={access!.teacherId!} signOut={signOut} />
   </Suspense>
+  if (user && access?.userId === user.id && access.schedule) return <main className="main-content">
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><h1 className="text-xl font-semibold">MUC Schedule</h1><div className="flex gap-2"><Button variant="outline" asChild><a href="/">MUC Result</a></Button><Button variant="ghost" onClick={() => void signOut()}>Sign out</Button></div></div>
+    <MucSchedule client={client} />
+  </main>
 
   return (
     <main className="portal-surface trainer-gate">
