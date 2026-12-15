@@ -2,11 +2,19 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { moduleSchema, monthRange, readiness, readAcademicRows } from '../src/lib/academic.ts'
 import { whatsappLink } from '../src/lib/whatsapp.ts'
+import { moduleAgeOptions, normalizeModuleAge } from '../src/lib/module-ages.ts'
 
-test('module ages accept exact holiday-camp ranges alongside regular ranges', () => {
+test('module ages use the corrected LK and JK bands, including HC', () => {
   const module = { id: '55000000-0000-4000-8000-000000000001', name: 'HC AI Fitness Lab', track: 'JK', active: true }
-  for (const age_range of ['4-7', '8-11', '8-12', '12-17', '13-17']) assert.equal(moduleSchema.parse({ ...module, age_range }).age_range, age_range)
-  assert.equal(moduleSchema.safeParse({ ...module, age_range: '6-8' }).success, false)
+  for (const age_range of ['4-6', '6-8', '8-12', '12-16']) assert.equal(moduleSchema.parse({ ...module, age_range }).age_range, age_range)
+  assert.equal(moduleSchema.safeParse({ ...module, age_range: '9-15' }).success, false)
+  assert.deepEqual(moduleAgeOptions('LK').map(([age]) => age), ['4-6', '6-8'])
+  assert.deepEqual(moduleAgeOptions('JK').map(([age]) => age), ['8-12', '12-16'])
+  assert.equal(normalizeModuleAge('Robot', '4-7'), '6-8')
+  assert.equal(normalizeModuleAge('Coding Stories', '4-7'), '4-6')
+  assert.equal(normalizeModuleAge('HC Little Champions', '4-7'), '4-6')
+  assert.equal(normalizeModuleAge('HC Air App Inventor', '8-11'), '8-12')
+  assert.equal(normalizeModuleAge('Python: First', '13-17'), '12-16')
 })
 
 test('WhatsApp links normalize Indonesian mobile numbers and reject malformed contacts', () => {

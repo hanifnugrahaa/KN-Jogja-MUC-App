@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { loadDirectory, moduleAgeLabels, saveDirectory } from '@/lib/storage'
+import { loadDirectory, moduleAgeLabels, moduleAgeOptions, saveDirectory } from '@/lib/storage'
 import type { Directory } from '@/lib/storage'
 import { supabase } from '@/lib/supabase'
 import { loadCloudModules, syncBrowserModules } from '@/lib/module-directory'
@@ -73,6 +73,9 @@ export function DirectoryField({ id, directory, value, onChange, onBlur, inputRe
 
   async function save(next: DirectoryEntry[]) {
     if (saving || loading || !loaded) return
+    if (directory === 'module' && action?.type !== 'delete' && age && !moduleAgeOptions(track).some(([key]) => key === age)) {
+      setError('Select an age range for this module.'); return
+    }
     setSaving(true)
     try {
       if (cloud) {
@@ -129,20 +132,22 @@ export function DirectoryField({ id, directory, value, onChange, onBlur, inputRe
           </div>}
           <ul className="max-h-[min(15rem,35dvh)] space-y-0.5 overflow-y-auto" aria-label={`${label}s`}>
             {matches.map((entry, index) => (
-              <li key={entry.name} className="flex items-center gap-0.5">
+              <li key={entry.name} className="group/module-row flex items-center gap-0.5 rounded-md border border-transparent pr-1 transition-colors hover:border-border hover:bg-muted/60 has-aria-pressed:bg-accent">
                 <Button type="button" variant="ghost" aria-pressed={value === entry.name} aria-label={entry.name}
                   disabled={loading || !loaded}
                   aria-describedby={entry.age ? `${id}-age-${index}` : undefined}
-                  className="h-auto min-h-8 min-w-0 flex-1 justify-start whitespace-normal text-left aria-pressed:bg-muted"
+                  className="h-auto min-h-10 min-w-0 flex-1 justify-start gap-2 rounded-md px-2 py-2 text-left hover:bg-transparent"
                   onClick={() => { onChange(entry.name); toggle(false) }}>
-                  <span className="min-w-0 break-words">
-                    {entry.name}
-                    {entry.age && <span id={`${id}-age-${index}`} className="block text-xs font-normal text-muted-foreground">Ages {moduleAgeLabels[entry.age]}</span>}
+                  <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="min-w-0 break-words whitespace-normal text-xs font-medium leading-snug">{entry.name}</span>
+                    {entry.age && <span id={`${id}-age-${index}`} className="shrink-0 rounded border border-border/70 bg-background px-1.5 py-0.5 text-[10px] font-medium leading-none tabular-nums text-muted-foreground"><span className="sr-only">Ages </span>{moduleAgeLabels[entry.age]}</span>}
                   </span>
-                  {value === entry.name && <Check className="ml-auto" aria-hidden="true" />}
+                  {value === entry.name && <Check className="ml-auto size-3.5 shrink-0 text-primary" aria-hidden="true" />}
                 </Button>
-                <Button type="button" variant="ghost" size="icon" disabled={loading || !loaded} aria-label={`Edit ${entry.name}`} onClick={() => start({ type: 'edit', entry })}><Pencil /></Button>
-                <Button type="button" variant="ghost" size="icon" disabled={loading || !loaded} aria-label={`Remove ${entry.name}`} onClick={() => start({ type: 'delete', entry })}><Trash2 /></Button>
+                <div className="flex shrink-0 items-center gap-0.5 border-l border-border/60 pl-1 text-muted-foreground">
+                  <Button type="button" variant="ghost" size="icon-xs" disabled={loading || !loaded} aria-label={`Edit ${entry.name}`} title="Edit" onClick={() => start({ type: 'edit', entry })}><Pencil /></Button>
+                  <Button type="button" variant="ghost" size="icon-xs" className="hover:bg-destructive/10 hover:text-destructive" disabled={loading || !loaded} aria-label={`Remove ${entry.name}`} title="Archive" onClick={() => start({ type: 'delete', entry })}><Trash2 /></Button>
+                </div>
               </li>
             ))}
           </ul>
@@ -179,10 +184,10 @@ export function DirectoryField({ id, directory, value, onChange, onBlur, inputRe
               <select id={inputId + '-age'} value={age ?? ''} disabled={saving} className="h-8 rounded-lg border border-input bg-background px-2"
                 onChange={(event) => {
                   const next = event.target.value
-                  setAge(next === '4-7' || next === '8-11' || next === '8-12' || next === '12-17' || next === '13-17' ? next : undefined)
+                  setAge(moduleAgeOptions(track).some(([key]) => key === next) ? next as DirectoryEntry['age'] : undefined)
                 }}>
                 <option value="">Unspecified</option>
-                {Object.entries(moduleAgeLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                {moduleAgeOptions(track).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
               </select>
               {cloud && <><Label htmlFor={inputId + '-track'}>Category</Label><select id={inputId + '-track'} value={track ?? ''} disabled={saving} className="h-8 rounded-lg border border-input bg-background px-2" onChange={(event) => setTrack(event.target.value === 'JK' || event.target.value === 'LK' ? event.target.value : undefined)}><option value="">Select category</option><option value="JK">JK</option><option value="LK">LK</option></select></>}
             </>}

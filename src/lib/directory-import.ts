@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { moduleAges } from './module-ages.ts'
 
 export type ImportDirectory = 'students' | 'teachers' | 'modules'
 export type ImportField = { key: string; required?: boolean; example: string; description: string }
@@ -16,8 +17,9 @@ export const importFields: Record<ImportDirectory, ImportField[]> = {
     { key: 'active', example: 'true', description: 'true / false or active / archived. Blank defaults to true.' },
   ],
   modules: [
-    { key: 'module_name', required: true, example: 'LK 6–8 Computer Programming', description: 'Full module name; include its age range if applicable.' },
+    { key: 'module_name', required: true, example: 'Computer Programming', description: 'Module name. Use age_range for the age band.' },
     { key: 'category', required: true, example: 'LK', description: 'JK or LK.' },
+    { key: 'age_range', example: '4-6', description: 'LK: 4-6 or 6-8. JK: 8-12 or 12-16. Optional; blank leaves age unspecified.' },
     { key: 'active', example: 'true', description: 'true / false or active / archived. Blank defaults to true.' },
   ],
 }
@@ -29,7 +31,8 @@ const base = { name: directoryName, active: z.boolean() }
 const schemas = {
   students: z.object({ ...base, parent_name: z.string().max(120), phone: z.string().max(40) }),
   teachers: z.object({ ...base, employment_type: z.enum(['part_time', 'full_time']), email: z.email().max(254).nullable() }),
-  modules: z.object({ ...base, track: z.enum(['JK', 'LK']) }),
+  modules: z.object({ ...base, track: z.enum(['JK', 'LK']), age_range: z.enum(moduleAges).nullable() })
+    .refine((entry) => !entry.age_range || (entry.track === 'LK' ? ['4-6', '6-8'] : ['8-12', '12-16']).includes(entry.age_range), 'Age range must match the JK/LK category.'),
 }
 export type ImportEntry = z.infer<(typeof schemas)[ImportDirectory]>
 export type ImportRow = { row: number; name: string; status: 'ready' | 'skip' | 'error'; message: string; entry?: ImportEntry }
@@ -68,7 +71,7 @@ export function validateDirectoryImport(directory: ImportDirectory, matrix: unkn
       const values = { name: name.replace(/\s+/g, ' '), active: !['false', 'archived', '0'].includes(status) }
       const entry = schemas[directory].parse(directory === 'students' ? { ...values, parent_name: text('parent_name'), phone: text('phone') }
         : directory === 'teachers' ? { ...values, employment_type: text('employment_type').toLowerCase(), email: text('email').toLowerCase() || null }
-          : { ...values, track: text('category').toUpperCase() })
+          : { ...values, track: text('category').toUpperCase(), age_range: text('age_range') || null })
       const key = normalizedName(entry.name)
       fileNames.set(key, [...(fileNames.get(key) ?? []), row])
       if (names.has(key)) return { row, name, entry, status: 'skip', message: 'Existing name — skipped. Use Edit to update or distinguish a different person.' }

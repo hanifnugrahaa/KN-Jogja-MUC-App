@@ -13,7 +13,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { AcademicSelect } from '@/features/academic-fields'
 import { academicError } from '@/lib/academic'
 import type { AcademicData } from '@/lib/academic'
-import { loadDirectory, moduleAgeLabels } from '@/lib/storage'
+import { loadDirectory, moduleAgeLabels, moduleAgeOptions } from '@/lib/storage'
 import { DirectoryImportDialog } from '@/features/directory-import-dialog'
 import { directoryName } from '@/lib/directory-import'
 import { whatsappLink } from '@/lib/whatsapp'
@@ -93,6 +93,7 @@ export function AcademicDirectory({ client, data, refresh }: { client: SupabaseC
           if (!name.success) { setError(name.error.issues[0].message); return }
           const values: Record<string, unknown> = { name: name.data, active: editing.active }
           if (directory === 'modules') {
+            if (editing.age_range && !moduleAgeOptions(editing.track).some(([key]) => key === editing.age_range)) { setError('Select an age range for this category.'); return }
             if (!['JK', 'LK'].includes(editing.track ?? '')) { setError('Select JK or LK.'); return }
             values.track = editing.track
             values.age_range = editing.age_range ?? null
@@ -126,7 +127,7 @@ export function AcademicDirectory({ client, data, refresh }: { client: SupabaseC
             {directory === 'modules' && <><AcademicSelect id="module-track" label="Category" value={editing.track ?? ''} options={[
               { value: '', label: 'Select category' }, { value: 'JK', label: 'JK' }, { value: 'LK', label: 'LK' },
             ]} onChange={(value) => setEditing({ ...editing, track: value })} />
-              <AcademicSelect id="module-age" label="Age range" value={editing.age_range ?? ''} options={[{ value: '', label: 'Unspecified' }, ...Object.entries(moduleAgeLabels).map(([value, label]) => ({ value, label }))]}
+              <AcademicSelect id="module-age" label="Age range" value={editing.age_range ?? ''} options={[{ value: '', label: 'Unspecified' }, ...moduleAgeOptions(editing.track).map(([value, label]) => ({ value, label }))]}
                 onChange={(value) => setEditing({ ...editing, age_range: value as Entry['age_range'] || null })} /></>}
             {directory === 'students' && <>
               <Label htmlFor="parent-name">Parent name</Label><Input id="parent-name" maxLength={120} value={editing.parent_name ?? ''} onChange={(event) => setEditing({ ...editing, parent_name: event.target.value })} />

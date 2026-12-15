@@ -46,8 +46,9 @@ Importing a teacher with an email configures directory eligibility for teacher a
 
 | Column | Required | Meaning |
 | --- | --- | --- |
-| module_name | Yes | Full module name; include age range in this field |
+| module_name | Yes | Module name; age range belongs in its own column |
 | category | Yes | `JK` or `LK` |
+| age_range | No | LK: `4-6` or `6-8`; JK: `8-12` or `12-16`, including HC |
 | active | No | Active/archive status, default true |
 
 ## Matching and saving

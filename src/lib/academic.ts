@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
+import { moduleAges, legacyModuleAges, normalizeModuleAge } from './module-ages.ts'
 
 export const activityKinds = ['Regular', 'MU', 'CU', 'Trial', 'Training', 'MUC', 'CC', 'HC'] as const
 export const academicViews = ['daily', 'attendance', 'availability', 'parttime', 'directory'] as const
@@ -9,7 +10,8 @@ export const academicLabels: Record<AcademicView, string> = {
   parttime: 'Part-time Recap', directory: 'Academic Directory',
 }
 export const teacherSchema = z.object({ id: z.uuid(), name: z.string(), email: z.string().nullable(), active: z.boolean(), employment_type: z.enum(['part_time', 'full_time', 'unspecified']) })
-export const moduleSchema = z.object({ id: z.uuid(), name: z.string(), track: z.enum(['JK', 'LK']).nullable(), age_range: z.enum(['4-7', '8-11', '8-12', '12-17', '13-17']).nullable().optional(), active: z.boolean() })
+export const moduleSchema = z.object({ id: z.uuid(), name: z.string(), track: z.enum(['JK', 'LK']).nullable(), age_range: z.enum([...moduleAges, ...legacyModuleAges]).nullable().optional(), active: z.boolean() })
+  .transform((module) => ({ ...module, age_range: normalizeModuleAge(module.name, module.age_range) ?? null }))
 export const studentSchema = z.object({ id: z.uuid(), name: z.string(), parent_name: z.string(), phone: z.string(), active: z.boolean() })
 export const enrollmentSchema = z.object({
   id: z.uuid(), schedule_id: z.uuid().nullable(), student_id: z.uuid(), module_id: z.uuid(), term: z.string(), active: z.boolean(),

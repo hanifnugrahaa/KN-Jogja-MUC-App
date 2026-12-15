@@ -1,14 +1,16 @@
 ﻿import { blankEvaluation, defaultThresholds, workspaceSchema } from './evaluation'
 import type { Workspace } from './evaluation'
 import { z } from 'zod'
+import { moduleAges, legacyModuleAges, normalizeModuleAge } from './module-ages'
+import type { ModuleAge } from './module-ages'
+export { moduleAgeLabels, moduleAgeOptions } from './module-ages'
 
 const key = 'koding-next-muc-v1'
 const legacyOwnerKey = key + ':legacy-owner'
-export const moduleAgeLabels = { '4-7': '4–7', '8-11': '8–11', '8-12': '8–12', '12-17': '12–17', '13-17': '13–17' } as const
 const entryName = z.string().trim().min(1).max(120)
-const directoryEntry = z.object({ name: entryName, age: z.enum(['4-7', '8-11', '8-12', '12-17', '13-17', '12-16', 'both']).optional()
-  .transform((age) => age === '12-16' ? '13-17' as const : age === 'both' ? undefined : age).optional() })
-export type DirectoryEntry = z.infer<typeof directoryEntry>
+const directoryEntry = z.object({ name: entryName, age: z.enum([...moduleAges, ...legacyModuleAges]).optional() })
+  .transform((entry) => ({ ...entry, age: normalizeModuleAge(entry.name, entry.age) }))
+export type DirectoryEntry = { name: string; age?: ModuleAge }
 export type Directory = 'teacher' | 'module'
 
 const directories: Record<Directory, { key: string; entries: DirectoryEntry[] }> = {
@@ -23,7 +25,7 @@ const directories: Record<Directory, { key: string; entries: DirectoryEntry[] }>
         'AI - First Steps', 'Mobile Apps Development', 'Vibe Coding', '2D & 3D Design'].map((name) => ({ name, age: '8-12' as const })),
       { name: 'Cyber Security' },
       ...['Python First', 'Artificial Intelligence', 'Internet of Things', 'Future Engineer', 'SpaceTech',
-        'Website Dev & Ai', 'JavaScript', 'Python Arcade', 'Unity 3D Development'].map((name) => ({ name, age: '13-17' as const })),
+        'Website Dev & Ai', 'JavaScript', 'Python Arcade', 'Unity 3D Development'].map((name) => ({ name, age: '12-16' as const })),
     ],
   },
 }

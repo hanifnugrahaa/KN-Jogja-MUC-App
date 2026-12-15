@@ -38,4 +38,7 @@ test('teacher and module imports validate employment, email uniqueness and JK/LK
   const modules = validateDirectoryImport('modules', [['module_name', 'category'], ['LK Robots', 'lk'], ['JK Agents', 'JK'], ['Unknown', 'XX']], [])
   assert.deepEqual(modules.map(row => row.status), ['ready', 'ready', 'error'])
   assert.equal(modules[0].entry.track, 'LK')
+  const ages = validateDirectoryImport('modules', [['module_name', 'category', 'age_range'], ['Robot', 'LK', '6-8'], ['Python', 'JK', '12-16'], ['Mismatch', 'LK', '12-16'], ['Obsolete', 'JK', '13-17']], [])
+  assert.deepEqual(ages.map(row => row.status), ['ready', 'ready', 'error', 'error'])
+  assert.equal(ages[0].entry.age_range, '6-8')
 })
