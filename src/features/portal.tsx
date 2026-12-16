@@ -155,7 +155,7 @@ function PublicEvaluations({ client, navigating }: { client: SupabaseClient; nav
           </Button>
           </div>
         </header>
-        <h1>Teacher Management – KN Yogyakarta</h1>
+        <h1>MUC Result</h1>
         {error ? <div className="public-results-error" role="alert"><p>Could not load public evaluations.</p><Button variant="outline" className="public-dashboard-login" onClick={() => { setError(false); setRetry((value) => value + 1) }}>Try again</Button></div>
           : <EvaluationHistory records={result?.records ?? []} onPreview={openPreview} publicControls={{
             ...filters, page: result?.filters.page ?? 1, total: result?.total ?? 0, pending: result?.filters !== filters,
