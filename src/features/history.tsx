@@ -35,10 +35,11 @@ function pageItems(page: number, pages: number): (number | 'start' | 'end')[] {
   return [1, 'start', page, 'end', pages]
 }
 
-export function EvaluationHistory({ records, onEdit, onDuplicate, onPreview, onDelete, onNew, onShare, publication, publicControls }: {
+export function EvaluationHistory({ records, onEdit, onDuplicate, onPreview, onDelete, onNew, onShare, publication, publicControls, publishable }: {
   records: SavedEvaluation[]; onEdit?: (row: SavedEvaluation) => void; onDuplicate?: (row: SavedEvaluation) => void
   onPreview: (row: SavedEvaluation) => void; onDelete?: (row: SavedEvaluation) => void; onNew?: () => void; onShare?: (row: SavedEvaluation) => void; publicControls?: PublicControls
   publication?: { publishedAt: ReadonlyMap<string, string | null>; complete: boolean }
+  publishable?: ReadonlySet<string>
 }) {
   const [localQuery, setLocalQuery] = useState('')
   const query = publicControls?.query ?? localQuery
@@ -113,10 +114,10 @@ export function EvaluationHistory({ records, onEdit, onDuplicate, onPreview, onD
                       <div className="history-actions">
                         {onEdit && <Button type="button" variant="ghost" size="icon" title="Edit" aria-label={'Edit ' + evaluation.candidate} onClick={() => onEdit(record)}><Pencil /></Button>}
                         <Button type="button" variant="ghost" size="icon" title="Preview and export" aria-label={'Preview and export ' + evaluation.candidate} onClick={() => onPreview(record)} className={!onNew ? "public-report-control" : undefined}><FileSearch aria-hidden="true" />{!onNew && <span>Report</span>}</Button>
-                        {(onDuplicate || onShare || onDelete) && <Popover><PopoverTrigger asChild><Button type="button" variant="ghost" size="icon" aria-label={'More actions for ' + evaluation.candidate}><Ellipsis /></Button></PopoverTrigger>
+                        {(onDuplicate || onShare || onDelete || publishable?.has(record.id)) && <Popover><PopoverTrigger asChild><Button type="button" variant="ghost" size="icon" aria-label={'More actions for ' + evaluation.candidate}><Ellipsis /></Button></PopoverTrigger>
                           <PopoverContent align="end" className="history-more-actions w-52 p-1.5">
                             {onDuplicate && <PopoverPrimitive.Close asChild><Button type="button" variant="ghost" className="w-full justify-start" onClick={() => onDuplicate(record)}><Copy />Duplicate evaluation</Button></PopoverPrimitive.Close>}
-                            {onShare && <PopoverPrimitive.Close asChild><Button type="button" variant="ghost" className="w-full justify-start" onClick={() => onShare(record)}><Share2 />Manage publication</Button></PopoverPrimitive.Close>}
+                            {(onShare || publishable?.has(record.id)) && <PopoverPrimitive.Close asChild><Button type="button" variant="ghost" className="w-full justify-start" onClick={() => onShare?.(record)}><Share2 />Manage publication</Button></PopoverPrimitive.Close>}
                             {onDelete && <PopoverPrimitive.Close asChild><Button type="button" variant="ghost" className="delete-action w-full justify-start" onClick={() => onDelete(record)}><Trash2 />Delete evaluation</Button></PopoverPrimitive.Close>}
                           </PopoverContent>
                         </Popover>}

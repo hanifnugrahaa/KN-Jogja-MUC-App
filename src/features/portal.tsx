@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Toaster } from '@/components/ui/sonner'
 import { brand } from '@/lib/brand'
+import { managementPath } from '@/lib/management-access'
 import { recordSchema } from '@/lib/evaluation'
 import type { SavedEvaluation } from '@/lib/evaluation'
 import { reportData } from '@/lib/report'
@@ -151,7 +152,7 @@ function PublicEvaluations({ client, navigating }: { client: SupabaseClient; nav
           <TeacherSubmission />
           <MucSchedulePopup client={client} />
           <Button variant="outline" className="public-dashboard-login" asChild>
-            <a href="/trainer"><LogIn aria-hidden="true" />Dashboard Login</a>
+            <a href={import.meta.env.VITE_TEACHER_MANAGEMENT_ENABLED === 'true' ? managementPath : '/trainer'}><LogIn aria-hidden="true" />Dashboard Login</a>
           </Button>
           </div>
         </header>

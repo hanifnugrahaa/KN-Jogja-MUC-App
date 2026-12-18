@@ -6,15 +6,24 @@ import { Portal } from './features/portal'
 import { supabase } from './lib/supabase'
 import { brand } from './lib/brand'
 import { SmoothScrolling } from './components/smooth-scrolling'
+import { ManagementPortal } from './features/management-portal'
+import { createManagementClient, managementPath } from './lib/management-access'
 
 for (const key of ['blue', 'navy', 'ink', 'muted', 'light', 'border'] as const) {
   document.documentElement.style.setProperty('--brand-' + key, '#' + brand[key])
 }
 
+const managementRoute = window.location.pathname.replace(/\/$/, '') === managementPath
+const managementEnabled = import.meta.env.VITE_TEACHER_MANAGEMENT_ENABLED === 'true'
+const managementClient = managementRoute && managementEnabled ? createManagementClient() : null
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <SmoothScrolling />
-    {supabase ? <Portal client={supabase} /> : import.meta.env.DEV
+    {managementRoute ? managementClient
+      ? <ManagementPortal client={managementClient} />
+      : <main className="main-content"><h1>Teacher Management is unavailable</h1><a href="/">Back to MUC Result</a></main>
+      : supabase ? <Portal client={supabase} /> : import.meta.env.DEV
       ? <App />
       : <main className="main-content"><p role="alert">MUC is not configured.</p></main>}
   </StrictMode>,

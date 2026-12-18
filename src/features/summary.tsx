@@ -14,7 +14,7 @@ export function RecommendationBadge({ value }: { value: ReturnType<typeof assess
 }
 
 export function Summary({ result, notes, override, onOverride }: {
-  result: ReturnType<typeof assess>; notes: string; override: Evaluation['override']; onOverride: (value: Evaluation['override']) => void
+  result: ReturnType<typeof assess>; notes: string; override: Evaluation['override']; onOverride?: (value: Evaluation['override']) => void
 }) {
   const { score, assessed, recommendation, breakdown } = result
   return (
@@ -43,7 +43,7 @@ export function Summary({ result, notes, override, onOverride }: {
           <section className="summary-section recommendation">
             <h3>Recommendation</h3>
             <RecommendationBadge value={recommendation} />
-            {recommendation && (
+            {onOverride && recommendation && (
               <div className="override-field">
                 <Label htmlFor="recommendation-override">Recommendation override</Label>
                 <Select value={override} onValueChange={onOverride}>

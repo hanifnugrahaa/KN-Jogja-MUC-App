@@ -19,7 +19,7 @@ import { DirectoryField } from './directory-field'
 import { supabase } from '@/lib/supabase'
 import './evaluation.css'
 
-type Props = { form: UseFormReturn<Evaluation>; result: ReturnType<typeof assess>; notes: string }
+type Props = { locked?: boolean; form: UseFormReturn<Evaluation>; result: ReturnType<typeof assess>; notes: string }
 
 const calendarEnd = new Date(new Date().getFullYear() + 10, 11)
 const placeholders = { lesson: 'e.g. L1-L4', evaluator: 'e.g. Mr Hanif', branch: 'e.g. Yogyakarta' }
@@ -51,7 +51,7 @@ function DateField({ value, onChange, onBlur, invalid }: {
   )
 }
 
-export function EvaluationForm({ form, result, notes }: Props) {
+export function EvaluationForm({ locked, form, result, notes }: Props) {
   const { control, register, formState: { errors } } = form
   const [polished, setPolished] = useState<string | null>(null)
   const [polishing, setPolishing] = useState(false)
@@ -95,7 +95,7 @@ export function EvaluationForm({ form, result, notes }: Props) {
           {detailFields.map(([name, label]) => (
             <div className="field" key={name} data-field={name}>
               <Label htmlFor={'field-' + name}>{label} {name !== 'lesson' && <span className="required" aria-hidden="true">*</span>}</Label>
-              {name === 'candidate' || name === 'topic' ? (
+              {locked ? <Input id={'field-' + name} readOnly value={form.getValues(name) ?? ''} /> : name === 'candidate' || name === 'topic' ? (
                 <Controller name={name} control={control} render={({ field }) => (
                   <DirectoryField id={name} directory={name === 'candidate' ? 'teacher' : 'module'} value={field.value}
                     onChange={field.onChange} onBlur={field.onBlur} inputRef={field.ref} invalid={!!errors[name]} />
@@ -168,7 +168,7 @@ export function EvaluationForm({ form, result, notes }: Props) {
             aria-invalid={!!errors.notes} aria-describedby={errors.notes ? 'notes-error notes-count' : 'notes-count'} {...register('notes')} />
           {errors.notes && <p className="field-error" id="notes-error">{errors.notes.message}</p>}
           <div className="evaluation-notes-tools">
-            <Dialog open={polished !== null} onOpenChange={(open) => { if (!open) setPolished(null) }}>
+            {!locked && <Dialog open={polished !== null} onOpenChange={(open) => { if (!open) setPolished(null) }}>
                 <Button type="button" variant="outline" aria-busy={polishing} disabled={polishing || !notes.trim()} onClick={() => void requestPolish()}>
                   {polishing ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <span aria-hidden="true" className="rounded border border-primary/30 bg-accent px-1 text-xs font-semibold text-primary">AI</span>} {polishing ? 'Polishing…' : 'Polish Notes'}
                 </Button>
@@ -190,7 +190,7 @@ export function EvaluationForm({ form, result, notes }: Props) {
                 </DialogFooter>
                 {(polished?.length ?? 0) > 4000 && <p className="field-error" role="alert">Use 4,000 characters or fewer.</p>}
               </DialogContent>
-            </Dialog>
+            </Dialog>}
             <p className="notes-count" id="notes-count">{notes.length.toLocaleString('en-US')} / 4,000</p>
           </div>
 
