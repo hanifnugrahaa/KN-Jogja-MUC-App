@@ -1,0 +1,60 @@
+.management-gate {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(16rem, 38%) 1fr;
+}
+.management-brand-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 3rem;
+  padding: clamp(2rem, 6vw, 5.5rem);
+  background: var(--brand-navy);
+  color: white;
+}
+.management-brand-panel img { width: 8rem; padding: .75rem; background: white; border-radius: .5rem; }
+.management-brand-panel p { margin-top: 1rem; color: #daeafa; font-size: .875rem; }
+.management-brand-panel .management-brand-name { color: white; font-size: clamp(2rem, 4vw, 3.5rem); font-weight: 800; line-height: 1.12; }
+.management-gate-content { display: grid; align-content: center; justify-items: center; gap: 1.25rem; padding: 2rem 1rem; }
+.management-link { color: var(--brand-blue); font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
+.management-select { width: 100%; min-height: 2.75rem; padding: .5rem .65rem; border: 1px solid #8196ab; border-radius: .5rem; background: white; }
+.management-select option:disabled { color: #526479; }
+.management-select:focus-visible { outline: 2px solid var(--brand-blue); outline-offset: 2px; }
+.management-shell { min-height: 100dvh; display: grid; grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr); }
+.management-sidebar { display: flex; flex-direction: column; gap: 2rem; padding: 1.5rem; background: white; border-right: 1px solid var(--border); }
+.management-sidebar nav, .management-account { display: flex; flex-direction: column; align-items: stretch; gap: .5rem; }
+.management-sidebar button { justify-content: flex-start; min-height: 2.75rem; }
+.management-account { margin-top: auto; padding-top: 1rem; border-top: 1px solid var(--border); }
+.management-account span { color: var(--muted-foreground); font-size: .875rem; }
+.management-main { min-width: 0; max-width: 90rem; display: grid; align-content: start; gap: 1.25rem; padding: clamp(1rem, 3vw, 2.625rem); }
+.management-learning { min-width: 0; }
+.management-main header { display: flex; justify-content: flex-end; }
+.management-main h1 { font-size: clamp(1.5rem, 4vw, 2rem); font-weight: 800; }
+.management-table { width: 100%; white-space: nowrap; text-align: left; font-size: .875rem; }
+.management-table thead { background: var(--muted); }
+.management-table th, .management-table td { padding: .85rem; border-bottom: 1px solid var(--border); }
+.management-learning-heading { display: flex; align-items: center; justify-content: space-between; }
+.management-learning-tabs { display: flex; gap: 1.5rem; border-bottom: 1px solid var(--border); }
+.management-learning-tabs button { min-height: 44px; border-bottom: 3px solid transparent; padding: .65rem 0; font-weight: 700; }
+.management-learning-tabs button[aria-selected=true] { color: var(--primary); border-bottom-color: var(--primary); }
+.management-learning-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; }
+.management-learning-filters > div { display: grid; align-content: start; gap: .5rem; }
+.management-learning-filters input { min-height: 44px; }
+.management-lesson-group { padding: 1rem; border: 1px solid var(--border); border-radius: .5rem; }
+.management-lesson-group legend { padding: 0 .5rem; font-weight: 700; }
+.management-unit-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(140px,1fr)); gap: .75rem; }
+.management-unit { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-height: 74px; padding: .75rem; border: 1px solid #8196ab; border-radius: .5rem; }
+.management-unit span { width: 100%; font-size: .8rem; color: var(--muted-foreground); }
+.management-unit:has(input:disabled) { background: var(--muted); border-color: var(--border); }
+.management-unit-passed { background: #e5f6ee; }
+.management-lesson-group input { width: 18px; height: 18px; accent-color: var(--primary); }
+.management-assignment-actions { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; padding: 1rem; border: 1px solid var(--border); border-radius: .5rem; background: white; }
+.management-learning-error { padding: 1rem; background: #fdecef; color: #b42336; border-radius: .5rem; }
+.management-learning-success { padding: 1rem; background: #e5f6ee; color: #117653; border-radius: .5rem; }
+@media (max-width: 650px) {
+  .management-gate, .management-shell { grid-template-columns: minmax(0, 1fr); }
+  .management-brand-panel, .management-sidebar { gap: 1rem; padding: 1rem; }
+  .management-brand-panel .management-brand-name { font-size: 1.5rem; }
+  .management-sidebar { border-right: 0; border-bottom: 1px solid var(--border); }
+  .management-sidebar nav { flex-direction: row; flex-wrap: wrap; }
+}
