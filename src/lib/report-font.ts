@@ -23,10 +23,19 @@ export async function loadReportFonts() {
   }
 
   let fonts: LocalFont[]
+  let timeout: number | undefined
   try {
-    fonts = await browser.queryLocalFonts({ postscriptNames: faces.map(([name]) => name) })
-  } catch {
+    fonts = await Promise.race([
+      browser.queryLocalFonts({ postscriptNames: faces.map(([name]) => name) }),
+      new Promise<never>((_, reject) => { timeout = window.setTimeout(() => reject(
+        new ReportFontError('Font access is still pending. Allow local font access for this site, then try PDF export again.'),
+      ), 15000) }),
+    ])
+  } catch (error) {
+    if (error instanceof ReportFontError) throw error
     throw new ReportFontError('Allow local font access in your browser to export a Segoe UI PDF.')
+  } finally {
+    if (timeout) window.clearTimeout(timeout)
   }
 
   return Promise.all(faces.map(async ([name, style]) => {
