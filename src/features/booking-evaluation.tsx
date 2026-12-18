@@ -1,0 +1,171 @@
+import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { z } from 'zod'
+import { useForm, useWatch } from 'react-hook-form'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { ReportPreview } from './report-preview'
+import { reportData } from '@/lib/report'
+import { loadPublishedSignature } from '@/lib/report-signature'
+import type { Report } from '@/lib/report'
+
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { assess, defaultThresholds, draftSchema, formatDate, rubric } from '@/lib/evaluation'
+import { EvaluationForm } from './evaluation-form'
+import { Summary } from './summary'
+
+const detailsSchema = draftSchema.extend({ assessed: z.string(), mode: z.string(), override: z.literal('automatic') })
+const draft = z.object({ details: detailsSchema, revision: z.number(), choices: z.array(z.string()), checked_out: z.boolean() })
+const history = z.array(z.object({ id: z.uuid(), version: z.uuid(), details: detailsSchema, score: z.number(), publication_id: z.uuid().nullable().optional(), published_at: z.string().nullable().optional(), include_notes: z.boolean().optional(), recommendation: z.string().nullable().optional(), can_retake: z.boolean() }))
+type EditorProps = { client: SupabaseClient; id: string; back: (message: string) => void }
+
+export function BookingEvaluation(props: EditorProps) {
+  const { client, id, back } = props
+  const [loaded, setLoaded] = useState<z.infer<typeof draft> | null>()
+  useEffect(() => {
+    let active = true
+    void client.rpc('muc_evaluate', { target: id }).then(({ data }) => {
+      if (active) setLoaded(draft.safeParse(data).data ?? null)
+    })
+    return () => { active = false }
+  }, [client, id])
+  if (loaded === undefined) return <p>Opening evaluationâ€¦</p>
+  if (!loaded) return <div role="alert">Could not open this evaluation. <Button onClick={() => back('')}>Back to schedule</Button></div>
+  return <Editor {...props} initial={loaded} />
+}
+
+function Editor({ client, id, back, initial }: EditorProps & { initial: z.infer<typeof draft> }) {
+  const form = useForm<Parameters<typeof assess>[0]>({ defaultValues: initial.details })
+  const [ratings, notes] = useWatch({ control: form.control, name: ['ratings', 'notes'] })
+  const values = { ...initial.details, ratings, notes }
+  const result = assess(values, defaultThresholds)
+  const [lesson, setLesson] = useState(initial.details.assessed)
+  const [revision, setRevision] = useState(initial.revision)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const payload = JSON.stringify({ assessed: lesson, notes: values.notes, ratings: values.ratings })
+  const [saved, setSaved] = useState(payload)
+  const dirty = saved !== payload
+
+  useEffect(() => {
+    if (!dirty || busy || error) return
+    const timer = window.setTimeout(async () => {
+      setBusy(true)
+      const { data, error } = await client.rpc('muc_evaluate', {
+        target: id, operation: 'draft', expected_revision: revision, ...JSON.parse(payload),
+      })
+      if (error || !data) setError('Draft not saved. Retry or reopen the latest version if another tab changed it.')
+      else {
+        setSaved(payload)
+        setRevision(data.revision)
+      }
+      setBusy(false)
+    }, 350)
+    return () => clearTimeout(timer)
+  }, [client, id, payload, dirty, revision, busy, error])
+
+  useEffect(() => {
+    if (!dirty && !busy) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [busy, dirty])
+
+  async function save(operation: 'save' | 'finish') {
+    setBusy(true)
+    const { data, error } = await client.rpc('muc_evaluate', {
+      target: id, operation, expected_revision: revision, ...JSON.parse(payload),
+    })
+    if (error || !data) {
+      setError('Could not confirm the result. Check submissions and evaluation history before retrying.')
+      setBusy(false)
+      return
+    }
+    back(values.lesson + ' Â· ' + data.score + '/100 Â· ' + (data.score >= 60 ? 'Pass' : 'Retake MUC') +
+      (operation === 'save' && !initial.checked_out ? ' Â· Check out when the session ends.' : ''))
+  }
+  const disabled = !lesson || result.assessed !== rubric.length || busy || dirty
+  return <TooltipProvider><section className="evaluation-workspace min-w-0 space-y-4">
+    <Button variant="outline" disabled={busy || (dirty && !error)} onClick={() => back('')}>Back to schedule</Button>
+    <h1>MUC Evaluation</h1>
+    <p>{values.topic} Â· {values.lesson} Â· {initial.details.mode}</p>
+    <div className="flex flex-wrap items-end gap-3">
+      <label className="grid gap-1 text-sm font-medium">Assessed Lesson
+        <select className="rounded-md border bg-background p-2" value={lesson} onChange={e => setLesson(e.target.value)}>
+          <option value="">Choose a lesson</option>{initial.choices.map(c => <option key={c}>{c}</option>)}
+        </select>
+      </label>
+      <Button variant="outline" onClick={() => setLesson(initial.choices[Math.floor(Math.random() * initial.choices.length)])}>Pick randomly</Button>
+    </div>
+    <div className="evaluation-layout">
+      <EvaluationForm locked form={form} result={result} notes={values.notes} />
+      <Summary result={result} notes={values.notes} override="automatic" />
+    </div>
+    {error && <p role="alert" className="management-learning-error">{error} <Button variant="outline" onClick={() => setError('')}>Retry</Button></p>}
+    <div className="flex flex-wrap items-center gap-3 border-t py-4">
+      <span role="status" className="mr-auto text-sm">{error ? '' : dirty ? 'Saving draftâ€¦' : revision ? 'Draft saved' : 'Private draft'}</span>
+      {!lesson && <span className="text-sm">Select the assessed lesson above.</span>}
+      <Button disabled={disabled} variant={initial.checked_out ? 'default' : 'outline'} onClick={() => void save('save')}>{initial.checked_out ? 'Save Evaluation' : 'Save Evaluation Only'}</Button>
+      {!initial.checked_out && <Button disabled={disabled} onClick={() => void save('finish')}>Save &amp; Check Out</Button>}
+    </div>
+  </section></TooltipProvider>
+}
+
+export function EvaluationHistory({ client, coordinator, book }: { client: SupabaseClient; coordinator: boolean; book?: (group: string) => void }) {
+  const [rows, setRows] = useState<z.infer<typeof history> | null>()
+  useEffect(() => {
+    let active = true
+    async function load() {
+      const { data } = await client.rpc('muc_evaluation_history')
+      if (active) setRows(history.safeParse(data).data ?? null)
+    }
+    void load()
+    const timer = setInterval(load, 15000)
+    return () => { active = false; clearInterval(timer) }
+  }, [client])
+  return <section className="min-w-0 space-y-4">
+    <h1>{coordinator ? 'Evaluation History' : 'My Evaluations'}</h1>
+    {rows === null ? <p role="alert">Could not load evaluations.</p> : !rows ? <p>Loading evaluationsâ€¦</p> : !rows.length && <p>No saved evaluations yet.</p>}
+    {rows?.map(row => <ResultCard key={row.id} client={client} coordinator={coordinator} row={{
+      ...row, publication_id:row.publication_id??null, include_notes:row.include_notes??false,
+    }} book={book} />)}
+  </section>
+}
+
+
+type ResultRow = z.infer<typeof history>[number]
+function ResultCard({client,coordinator,row,book}:{client:SupabaseClient;coordinator:boolean;row:ResultRow;book?: (group:string)=>void}) {
+ const share=!!row.publication_id
+ const [include,setInclude]=useState(row.include_notes)
+ const [busy,setBusy]=useState(false)
+ const [preview,setPreview]=useState<Report|null>(null)
+ const result=assess(row.details,defaultThresholds)
+ async function openPreview(){
+  const report:Report=reportData({...row.details,notes:include?row.details.notes:''},defaultThresholds)
+  try{if(report.evaluatorRole)report.signature=await loadPublishedSignature(client,row.id)}catch{}
+  setPreview(report)
+ }
+ async function publish(){
+  setBusy(true)
+  const {error}=await client.rpc('muc_set_publication',{target:row.id,publish:!share,include_notes:include,expected_id:row.publication_id})
+  setBusy(false)
+  if(error){toast.error('Could not update publication. Reload and try again.');return}
+  location.reload()
+ }
+ return <Card><CardContent className="space-y-3 py-4">
+  <h2 className="font-semibold">{row.details.candidate} · {row.details.topic} · {row.details.lesson}</h2>
+  <p className="text-sm">{formatDate(row.details.date)} · {row.details.mode} · Assessed lesson {row.details.assessed} · {row.details.evaluator}</p>
+  <strong>{row.score}/100 · {result.recommendation} · {row.score>=60?'Pass':'Retake MUC'}</strong>
+  {coordinator && <>
+   <p>{share?'Published':'Private'}</p>
+   <label className="flex items-center gap-2 text-sm"><Input type="checkbox" checked={include} onChange={e=>setInclude(e.target.checked)} className="size-4"/>Include Supervisor Notes</label>
+   <div className="flex gap-2"><Button variant="outline" onClick={()=>void openPreview()}>Preview Report</Button>
+   <Button disabled={busy||row.score<60} onClick={()=>void publish()}>{busy?'Saving…':share?'Unpublish':'Publish'}</Button></div>
+  </>}
+  {book && row.can_retake && <Button onClick={()=>book(row.version+'/'+row.details.lesson)}>Book Retake</Button>}
+  <ReportPreview report={preview} onClose={()=>setPreview(null)}/>
+ </CardContent></Card>
+}
+
