@@ -167,7 +167,11 @@ function PublicEvaluations({ client, navigating }: { client: SupabaseClient; nav
             })),
             onPage: (page) => setFilters((previous) => ({ ...previous, page })),
           }} />}
-        <footer className="public-results-credit">Made by Coordinator Teacher</footer>
+        <footer className="public-results-credit">
+          <p>Public MUC evaluation reports for coding teacher candidates at Koding Next Yogyakarta.</p>
+          <span>Made by Coordinator Teacher</span>
+          <a className="ml-2 underline underline-offset-4" href="/privacy">Privacy Policy</a>
+        </footer>
       </div>
       <ReportPreview report={report} onClose={() => { previewRequest.current++; setReport(null) }} />
     </main>

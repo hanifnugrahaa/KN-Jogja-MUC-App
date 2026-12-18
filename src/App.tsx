@@ -510,10 +510,6 @@ export default function App({ portal }: { portal?: { client: SupabaseClient; use
               <AcademicWorkspace client={client} view={view} coordinator teacherId={null} />
             </Suspense>)}
           </main>
-          <footer className="mx-auto flex w-full max-w-[1560px] flex-wrap items-center justify-between gap-2 px-[clamp(22px,3vw,43px)] pb-6 text-xs text-muted-foreground">
-            <span>Public MUC evaluation reports for coding teacher candidates at Koding Next Yogyakarta.</span>
-            <a className="text-primary underline-offset-4 hover:underline" href="/privacy">Privacy Policy</a>
-          </footer>
         </div>
       </div>
       {portal && sharing && <ShareEvaluation client={portal.client} record={sharing} onBeforeUnpublish={() => keepPrivateCopy(sharing)}
