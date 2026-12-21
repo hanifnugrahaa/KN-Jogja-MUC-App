@@ -1,1 +1,1 @@
-{ "rewrites": [{ "source": "/trainer", "destination": "/index.html" }, { "source": "/teacher-management", "destination": "/index.html" }] }
+{ "rewrites": [{ "source": "/trainer", "destination": "/index.html" }, { "source": "/teacher-management", "destination": "/index.html" }, { "source": "/privacy", "destination": "/index.html" }] }
