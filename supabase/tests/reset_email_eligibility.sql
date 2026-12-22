@@ -1,4 +1,6 @@
 begin;
+select has_function_privilege('anon','public.muc_reset_email_registered(text)','execute') as legacy_active \gset
+\if :legacy_active
 
 insert into auth.users (id, email, email_confirmed_at)
 values
@@ -24,4 +26,9 @@ begin
 end;
 $$;
 
+\else
+do $$ begin
+ if has_function_privilege('authenticated','public.muc_reset_email_registered(text)','execute') or has_function_privilege('anon','public.muc_teacher_email_registered(text)','execute') or has_function_privilege('authenticated','public.muc_teacher_email_registered(text)','execute') then raise exception 'Legacy registration lookup remains accessible';end if;
+end $$;
+\endif
 rollback;

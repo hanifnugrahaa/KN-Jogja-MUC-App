@@ -1,4 +1,6 @@
 begin;
+select has_function_privilege('authenticated','public.muc_schedule_book(uuid,uuid,uuid,text,text)','execute') as legacy_active \gset
+\if :legacy_active
 insert into auth.users(id,email,email_confirmed_at) values
  ('57000000-0000-4000-8000-000000000001','schedule-coordinator@test.example',now()),
  ('57000000-0000-4000-8000-000000000002','schedule-editor@test.example',now()),
@@ -75,4 +77,12 @@ do $$ begin
  begin perform public.muc_schedule_book(gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'MUC','L1');raise exception 'Anon booked';exception when insufficient_privilege then null;end;
  begin perform count(*) from public.muc_schedule_bookings;raise exception 'Anon read raw bookings';exception when insufficient_privilege then null;end;
 end $$;
+\else
+do $$ begin
+ if has_function_privilege('anon','public.muc_schedule_book(uuid,uuid,uuid,text,text)','execute')
+ or has_function_privilege('authenticated','public.muc_schedule_request_cancel(uuid,uuid,text)','execute') then
+  raise exception 'Legacy shared account can still modify bookings';
+ end if;
+end $$;
+\endif
 rollback;

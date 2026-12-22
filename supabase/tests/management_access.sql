@@ -103,14 +103,21 @@ end $$;
 
 select set_config('request.jwt.claims','{"sub":"10000000-0000-4000-8000-000000000102","session_id":"20000000-0000-4000-8000-000000000102","email":"teacher-a-management@example.com","amr":[{"method":"oauth"}]}',true);
 do $$ begin
-  if public.muc_management_identity()->>'role' is distinct from 'activation_required' then raise exception 'Unlinked session retained access'; end if;
+  if public.muc_management_identity()->>'role' is distinct from 'google_required' then raise exception 'Unlinked session retained access'; end if;
+end $$;
+reset role;
+insert into auth.sessions(id,user_id) values('20000000-0000-4000-8000-000000000104','10000000-0000-4000-8000-000000000102');
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"10000000-0000-4000-8000-000000000102","session_id":"20000000-0000-4000-8000-000000000104","email":"teacher-a-management@example.com","amr":[{"method":"oauth"}]}',true);
+do $$ begin
+  if public.muc_management_identity()->>'role' is distinct from 'activation_required' then raise exception 'Fresh session did not require activation'; end if;
   if public.muc_management_activate('30000000-0000-4000-8000-000000000101',(select current_code from management_test_codes)) <> 'locked' then
     raise exception 'Profile attempt limit could be bypassed by switching accounts';
   end if;
 end $$;
 
 reset role;
-delete from auth.sessions where id = '20000000-0000-4000-8000-000000000102';
+delete from auth.sessions where id = '20000000-0000-4000-8000-000000000104';
 set local role authenticated;
 do $$ begin
   if public.muc_management_identity()->>'role' is distinct from 'google_required' then raise exception 'Revoked session retained access'; end if;
