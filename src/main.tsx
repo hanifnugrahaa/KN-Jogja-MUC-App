@@ -14,8 +14,10 @@ for (const key of ['blue', 'navy', 'ink', 'muted', 'light', 'border'] as const) 
   document.documentElement.style.setProperty('--brand-' + key, '#' + brand[key])
 }
 
-const managementRoute = window.location.pathname.replace(/\/$/, '') === managementPath
 const managementEnabled = import.meta.env.VITE_TEACHER_MANAGEMENT_ENABLED === 'true'
+const pathname = window.location.pathname.replace(/\/$/, '')
+if (managementEnabled && pathname === '/trainer') window.location.replace(managementPath)
+const managementRoute = pathname === managementPath || (managementEnabled && pathname === '/trainer')
 const managementClient = managementRoute && managementEnabled ? createManagementClient() : null
 const privacyRoute = window.location.pathname.replace(/\/$/, '') === '/privacy'
 

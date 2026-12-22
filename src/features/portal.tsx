@@ -22,6 +22,7 @@ import { ReportPreview } from './report-preview'
 import App from '@/App'
 import { TeacherSubmission } from './teacher-submission'
 import MucSchedule, { MucSchedulePopup } from './muc-schedule'
+import { ManagementPublicSchedule } from './management-public-schedule'
 const TeacherWorkspace = lazy(() => import('@/features/academic-workspace').then((module) => ({ default: module.TeacherWorkspace })))
 
 function portalRoute() {
@@ -149,8 +150,9 @@ function PublicEvaluations({ client, navigating }: { client: SupabaseClient; nav
         <header className="public-results-header">
           <img className="public-results-logo" src={brand.logo} width={94} height={43} alt={brand.name} />
           <div className="public-header-actions">
-          <TeacherSubmission />
-          <MucSchedulePopup client={client} />
+          {import.meta.env.VITE_TEACHER_MANAGEMENT_ENABLED === 'true'
+            ? <ManagementPublicSchedule client={client} />
+            : <><TeacherSubmission /><MucSchedulePopup client={client} /></>}
           <Button variant="outline" className="public-dashboard-login" asChild>
             <a href={import.meta.env.VITE_TEACHER_MANAGEMENT_ENABLED === 'true' ? managementPath : '/trainer'}><LogIn aria-hidden="true" />Dashboard Login</a>
           </Button>

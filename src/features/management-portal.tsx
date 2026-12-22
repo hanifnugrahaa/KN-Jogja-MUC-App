@@ -18,6 +18,9 @@ import './management-portal.css'
 import { EvaluationHistory } from './booking-evaluation'
 import { GroupSchedule } from './group-schedule'
 import { ManagementLearning } from './management-learning'
+import { ManagementActivities } from './management-activities'
+import { ManagementRecap } from './management-recap'
+import { ManagementNotifications } from './management-notifications'
 
 type Access = Extract<ManagementIdentity, { role: 'coordinator' | 'teacher' }>
 type Account = ReturnType<typeof accountRosterSchema.parse>[number]
@@ -191,19 +194,22 @@ function Activation({ client, onActivated }: { client: SupabaseClient; onActivat
 }
 
 function Workspace({ client, identity, signOut, error }: { client: SupabaseClient; identity: Access; signOut: () => Promise<void>; error: string }) {
-  const [page, setPage] = useState<'home' | 'accounts' | 'tracking' | 'tasks' | 'schedule' | 'evaluations'>('home')
+  const [page, setPage] = useState<'home' | 'accounts' | 'tracking' | 'tasks' | 'schedule' | 'evaluations' | 'activities' | 'recap'>('home')
   const [group, setGroup] = useState('')
   const canSchedule = identity.role === 'coordinator' || identity.menus.includes('schedule')
   const canTrack = identity.role === 'coordinator' || identity.menus.includes('module-tracking')
   const canViewTasks = identity.role === 'coordinator' || identity.menus.includes('monthly-task')
   const canEvaluate = identity.role === 'coordinator' || identity.menus.includes('my-evaluations')
-  const visiblePage = page === 'evaluations' && !canEvaluate || page === 'schedule' && !canSchedule || page === 'tracking' && !canTrack || page === 'tasks' && !canViewTasks ? 'home' : page
+  const canRecap = identity.role === 'coordinator' || identity.menus.includes('activity-recap')
+  const visiblePage = page === 'evaluations' && !canEvaluate || (page === 'schedule' || page==='activities') && !canSchedule || page==='recap'&&!canRecap || page === 'tracking' && !canTrack || page === 'tasks' && !canViewTasks ? 'home' : page
   return <div className="management-shell">
     <aside className="management-sidebar">
       <img src={brand.logo} alt="Koding Next" width={112} />
       <nav aria-label="Teacher Management">
         <Button variant={page === 'home' ? 'secondary' : 'ghost'} aria-current={page === 'home' ? 'page' : undefined} onClick={() => setPage('home')}><Home /> Home</Button>
         {canSchedule && <Button variant={visiblePage === 'schedule' ? 'secondary' : 'ghost'} aria-current={visiblePage === 'schedule' ? 'page' : undefined} onClick={() => { setGroup(''); setPage('schedule') }}>MUC Schedule</Button>}
+        {canSchedule && <Button variant={visiblePage === 'activities'?'secondary':'ghost'} onClick={()=>setPage('activities')}>Training &amp; Self Learning</Button>}
+        {canRecap && <Button variant={visiblePage==='recap'?'secondary':'ghost'} onClick={()=>setPage('recap')}>Activity Recap</Button>}
         {canEvaluate && <Button variant={visiblePage === 'evaluations' ? 'secondary' : 'ghost'} onClick={() => setPage('evaluations')}>{identity.role === 'coordinator' ? 'Evaluation History' : 'My Evaluations'}</Button>}
         {canTrack && <Button variant={visiblePage === 'tracking' ? 'secondary' : 'ghost'} aria-current={visiblePage === 'tracking' ? 'page' : undefined} onClick={() => setPage('tracking')}>{identity.role === 'coordinator' ? 'Learning' : 'Module Tracking'}</Button>}
         {identity.role === 'teacher' && canViewTasks && <Button variant={visiblePage === 'tasks' ? 'secondary' : 'ghost'} aria-current={visiblePage === 'tasks' ? 'page' : undefined} onClick={() => setPage('tasks')}>Monthly Task</Button>}
@@ -216,9 +222,9 @@ function Workspace({ client, identity, signOut, error }: { client: SupabaseClien
       </div>
     </aside>
     <main className="management-main">
-      <header><a className="management-link" href="/">MUC Result</a></header>
+      <header><div className="flex items-center gap-3 ml-auto"><ManagementNotifications client={client}/><a className="management-link" href="/">MUC Result</a></div></header>
       {error && <p role="alert">{error}</p>}
-      {visiblePage === 'evaluations'
+      {visiblePage === 'recap' ? <ManagementRecap client={client} coordinator={identity.role==='coordinator'}/> : visiblePage === 'activities' ? <ManagementActivities client={client} coordinator={identity.role==='coordinator'} onTasks={()=>setPage('tasks')}/> : visiblePage === 'evaluations'
         ? <EvaluationHistory client={client} coordinator={identity.role === 'coordinator'} book={canSchedule && identity.role === 'teacher' ? value => { setGroup(value); setPage('schedule') } : undefined} />
         : visiblePage === 'schedule'
         ? <GroupSchedule client={client} name={identity.name} coordinator={identity.role === 'coordinator'} initialGroup={group} onTasks={canViewTasks ? () => setPage('tasks') : undefined} />
@@ -250,6 +256,7 @@ function Workspace({ client, identity, signOut, error }: { client: SupabaseClien
 }
 
 function Accounts({ client }: { client: SupabaseClient }) {
+  const [activeReason,setActiveReason]=useState('')
   const [accounts, setAccounts] = useState<Account[] | null>(null)
   const [selectedId, setSelectedId] = useState('')
   const [query, setQuery] = useState('')
@@ -332,6 +339,7 @@ function Accounts({ client }: { client: SupabaseClient }) {
     {selected && <Card>
       <CardHeader><CardTitle>Menu access · {selected.name}</CardTitle></CardHeader>
       <CardContent className="space-y-4">
+        <div className="flex flex-wrap items-end gap-2"><Label>Account status reason<Input value={activeReason} onChange={e=>setActiveReason(e.target.value)} maxLength={500}/></Label><AlertDialog><AlertDialogTrigger asChild><Button variant="outline" disabled={busy||!activeReason.trim()}>{selected.active?'Deactivate teacher':'Reactivate teacher'}</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{selected.active?'Deactivate':'Reactivate'} {selected.name}?</AlertDialogTitle><AlertDialogDescription>{selected.active?'Future bookings will be cancelled and access will be suspended. Academic history is retained.':'This restores access to the existing teacher identity.'}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Back</AlertDialogCancel><AlertDialogAction onClick={async()=>{setBusy(true);const r=await client.rpc('muc_management_set_teacher_active',{target_teacher:selected.id,active_state:!selected.active,reason:activeReason});setBusy(false);if(r.error)setError(r.error.message);else{setActiveReason('');setAccounts(await fetchAccounts())}}}>Confirm</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog></div>
         <fieldset disabled={busy} className="flex flex-wrap gap-5"><legend className="sr-only">Enabled teacher menus</legend>
           {Object.entries(managementMenus).map(([key, label]) => {
             const menu = key as ManagementMenu

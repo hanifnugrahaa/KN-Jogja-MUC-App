@@ -1,0 +1,9 @@
+tmp/
+.env*
+*.local
+.playwright-mcp/
+.openai/
+docs/
+output/
+supabase/
+server/__pycache__/

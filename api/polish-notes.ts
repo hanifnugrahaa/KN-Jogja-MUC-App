@@ -14,12 +14,14 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
   const key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY
   if (!url || !key) return error(503, 'The notes service is not configured.')
   try {
-    const access = await fetch(url + '/rest/v1/rpc/muc_is_trainer', {
+    const management = process.env.VITE_TEACHER_MANAGEMENT_ENABLED === 'true'
+    const access = await fetch(url + '/rest/v1/rpc/' + (management ? 'muc_management_identity' : 'muc_is_trainer'), {
       method: 'POST',
       headers: { apikey: key, Authorization: req.headers.authorization, 'Content-Type': 'application/json' },
       body: '{}', signal: AbortSignal.timeout(5000),
     })
-    if (!access.ok || await access.json() !== true) return error(403, 'Sign in with a coordinator account to use Polish Notes.')
+    const identity = access.ok ? await access.json() : null
+    if (management ? !(identity && typeof identity==='object' && 'role' in identity && identity.role==='coordinator') : identity !== true) return error(403, 'Sign in with a coordinator account to use Polish Notes.')
   } catch { return error(503, 'Could not verify your session. Please try again.') }
   return geminiNotes(process.env.GEMINI_API_KEY ?? '')(req, res)
 }

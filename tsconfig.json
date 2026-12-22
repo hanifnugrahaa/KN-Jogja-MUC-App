@@ -1,5 +1,10 @@
 {
-  "compilerOptions": { "strict": true, "paths": { "@/*": ["./src/*"] } },
+  "compilerOptions": {
+    "strict": true,
+    "types": ["node"],
+    "rewriteRelativeImportExtensions": true,
+    "paths": { "@/*": ["./src/*"] }
+  },
   "files": [],
   "references": [
     { "path": "./tsconfig.app.json" },

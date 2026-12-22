@@ -17,9 +17,10 @@ import { assess, detailFields, formatDate, localDate, ratingLabels } from '@/lib
 import type { Evaluation } from '@/lib/evaluation'
 import { DirectoryField } from './directory-field'
 import { supabase } from '@/lib/supabase'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import './evaluation.css'
 
-type Props = { locked?: boolean; form: UseFormReturn<Evaluation>; result: ReturnType<typeof assess>; notes: string }
+type Props = { locked?: boolean; polishClient?: SupabaseClient; form: UseFormReturn<Evaluation>; result: ReturnType<typeof assess>; notes: string }
 
 const calendarEnd = new Date(new Date().getFullYear() + 10, 11)
 const placeholders = { lesson: 'e.g. L1-L4', evaluator: 'e.g. Mr Hanif', branch: 'e.g. Yogyakarta' }
@@ -51,7 +52,7 @@ function DateField({ value, onChange, onBlur, invalid }: {
   )
 }
 
-export function EvaluationForm({ locked, form, result, notes }: Props) {
+export function EvaluationForm({ locked, polishClient, form, result, notes }: Props) {
   const { control, register, formState: { errors } } = form
   const [polished, setPolished] = useState<string | null>(null)
   const [polishing, setPolishing] = useState(false)
@@ -60,7 +61,7 @@ export function EvaluationForm({ locked, form, result, notes }: Props) {
     if (polishing || !notes.trim()) return
     setPolishing(true)
     try {
-      const token = (await supabase?.auth.getSession())?.data.session?.access_token
+      const token = (await (polishClient ?? supabase)?.auth.getSession())?.data.session?.access_token
       const response = await fetch('/api/polish-notes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
@@ -168,7 +169,7 @@ export function EvaluationForm({ locked, form, result, notes }: Props) {
             aria-invalid={!!errors.notes} aria-describedby={errors.notes ? 'notes-error notes-count' : 'notes-count'} {...register('notes')} />
           {errors.notes && <p className="field-error" id="notes-error">{errors.notes.message}</p>}
           <div className="evaluation-notes-tools">
-            {!locked && <Dialog open={polished !== null} onOpenChange={(open) => { if (!open) setPolished(null) }}>
+            {(!locked || polishClient) && <Dialog open={polished !== null} onOpenChange={(open) => { if (!open) setPolished(null) }}>
                 <Button type="button" variant="outline" aria-busy={polishing} disabled={polishing || !notes.trim()} onClick={() => void requestPolish()}>
                   {polishing ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <span aria-hidden="true" className="rounded border border-primary/30 bg-accent px-1 text-xs font-semibold text-primary">AI</span>} {polishing ? 'Polishing…' : 'Polish Notes'}
                 </Button>

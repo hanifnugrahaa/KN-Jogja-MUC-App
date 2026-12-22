@@ -14,6 +14,7 @@ import { learningCatalogSchema, monthlyTasksSchema, currentManagementMonth, isAs
 import type { LearningModule, MonthlyTask } from '@/lib/management-learning'
 
 import { LessonSubmission } from './lesson-submission'
+import { z } from 'zod'
 
 type Identity = { role: 'coordinator' } | { role: 'teacher'; teacher_id: string; name: string }
 type Props = { schedule?: (group: string) => void; client: SupabaseClient; identity: Identity; initialTab: 'tracking' | 'tasks' }
@@ -39,8 +40,21 @@ export function ManagementLearning({ schedule, client, identity, initialTab }: P
   const [moving, setMoving] = useState<MonthlyTask>()
   const [lesson, setLesson] = useState<MonthlyTask>()
   const [moveMonth, setMoveMonth] = useState('')
+  const [grant, setGrant] = useState<{ module: LearningModule; group: string | null }>()
+  const [grantReason, setGrantReason] = useState('')
+  const [grantSource, setGrantSource] = useState('Coordinator Grant')
+  const [grantReport, setGrantReport] = useState('')
+  const [grantDate, setGrantDate] = useState(() => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta' }).format(new Date()))
+  const [versionModule,setVersionModule]=useState<LearningModule>()
+  const [versionCategory,setVersionCategory]=useState<'regular'|'hc'|'general'>('regular')
+  const [versionReason,setVersionReason]=useState('')
+  const [resume,setResume]=useState<MonthlyTask>()
+  const [resumeReason,setResumeReason]=useState('')
+  const [moduleView,setModuleView]=useState(false)
+  const [comparison,setComparison]=useState<{module:string;category:string;teacher:string;total:number;learned:number;qualified:number;groups_total:number;groups_passed:number}[]|null>()
   const key = [teacherId, month, tab, refresh].join('/')
   const request = useRef(0)
+  useEffect(()=>{if(!coordinator||!moduleView)return;let active=true;void client.rpc('muc_management_module_view').then(r=>{const parsed=z.array(z.object({module:z.string(),category:z.string(),teacher:z.string(),total:z.number(),learned:z.number(),qualified:z.number(),groups_total:z.number(),groups_passed:z.number()})).safeParse(r.data);if(active)setComparison(r.error?null:parsed.data??null)});return()=>{active=false}},[client,coordinator,moduleView,refresh])
   useEffect(() => {
     if (!coordinator) return
     let active = true
@@ -111,9 +125,11 @@ export function ManagementLearning({ schedule, client, identity, initialTab }: P
     <div className="management-learning-heading"><div><h1>{coordinator ? 'Learning' : tab === 'tracking' ? 'Teacher Module Tracking' : 'Monthly Task'}</h1>
       <p className="text-muted-foreground">Koding Next Yogyakarta</p></div><BookOpen className="text-primary" aria-hidden="true" /></div>
     {coordinator && <div className="management-learning-tabs" role="tablist" aria-label="Learning views">
-      <button role="tab" aria-selected={tab === 'tracking'} disabled={busy} onClick={() => { setTab('tracking'); clearSelection(); setSearch('') }}>Module Tracking</button>
-      <button role="tab" aria-selected={tab === 'tasks'} disabled={busy} onClick={() => { setTab('tasks'); clearSelection(); setSearch(''); setPage(1) }}>Monthly Task</button>
+      <button role="tab" aria-selected={!moduleView&&tab === 'tracking'} disabled={busy} onClick={() => {setModuleView(false); setTab('tracking'); clearSelection(); setSearch('') }}>Teacher View</button>
+      <button role="tab" aria-selected={moduleView} disabled={busy} onClick={()=>{setModuleView(true);setSearch('');clearSelection()}}>Module View</button>
+      <button role="tab" aria-selected={!moduleView&&tab === 'tasks'} disabled={busy} onClick={() => {setModuleView(false); setTab('tasks'); clearSelection(); setSearch(''); setPage(1) }}>Monthly Task</button>
     </div>}
+    {moduleView?<><Input placeholder="Search module or teacher" value={search} onChange={e=>setSearch(e.target.value)}/>{comparison===null?<p role="alert">Could not load module comparison.</p>:!comparison?<p>Loading module comparison…</p>:<div className="overflow-x-auto"><table className="management-table"><thead><tr>{['Module','Teacher','Learning Progress','Teaching Qualification','MUC Groups'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{comparison.filter(r=>[r.module,r.teacher].some(s=>s.toLowerCase().includes(search.toLowerCase()))).map(r=><tr key={r.module+r.teacher}><td>{r.module}</td><td>{r.teacher}</td><td>{r.learned}/{r.total}</td><td>{r.category==='general'?'Not Required':`${r.qualified}/${r.total}`}</td><td>{r.category==='general'?'Not Required':`${r.groups_passed}/${r.groups_total}`}</td></tr>)}</tbody></table></div>}</>:<>
     <div className="management-learning-filters">
       {coordinator && <div><Label htmlFor="learning-teacher">Teacher</Label><select id="learning-teacher" className="management-select" value={teacherId} disabled={busy} onChange={(event) => {
         setTeacherId(event.target.value); clearSelection(); setMessage(''); setPage(1)
@@ -131,7 +147,8 @@ export function ManagementLearning({ schedule, client, identity, initialTab }: P
       {modules.length === 0 && <Card><CardContent className="py-6">No modules are available.</CardContent></Card>}
       {modules.filter((module) => module.name.toLowerCase().includes(search.toLowerCase())).map((module) => <Card key={module.id}>
         <CardHeader><div className="flex flex-wrap items-center justify-between gap-3"><CardTitle>{module.name} {module.age && <span className="text-muted-foreground text-sm">{module.age}</span>}</CardTitle>
-          {module.category && <Badge variant="secondary">{module.category === 'hc' ? 'Holiday Camp' : module.category === 'general' ? 'General Training' : 'Regular'}</Badge>}</div></CardHeader>
+          {module.category && <div className="flex gap-2 items-center"><Badge variant="secondary">{module.category === 'hc' ? 'Holiday Camp' : module.category === 'general' ? 'General Training' : 'Regular'} · v{module.version??1}</Badge>{coordinator&&<Button size="sm" variant="ghost" onClick={()=>{setVersionModule(module);setVersionCategory(module.category??'regular');setVersionReason('')}}>New version</Button>}</div>}</div>
+          {!!module.units.length && <p className="text-sm text-muted-foreground">Learning {module.units.filter(u => ['Complete','Recognized'].includes(u.learning_status)).length}/{module.units.length}{module.category !== 'general' && ` · Qualified ${module.units.filter(u => u.qualified).length}/${module.units.length}`}</p>}</CardHeader>
         <CardContent className="space-y-4">
           {!module.category ? coordinator ? <CurriculumSetup disabled={busy} onSave={(category) => void mutate(() => client.rpc('muc_management_configure_curriculum', { target_module: module.id, category }), 'Curriculum configured.')} /> : <p>Curriculum setup is pending. Contact your Coordinator Teacher.</p>
             : [...new Set(module.units.map((unit) => unit.group ?? 'General Training'))].map((group) => {
@@ -140,10 +157,11 @@ export function ManagementLearning({ schedule, client, identity, initialTab }: P
               return <fieldset key={group} className="management-lesson-group" disabled={busy}>
                 <legend>{coordinator && <input type="checkbox" aria-label={'Select ' + module.name + ' ' + group} disabled={!available.length}
                   checked={available.length > 0 && available.every((id) => selected.includes(id))} onChange={(event) => toggle(available, event.target.checked)} />} {group} {units[0]?.group_status && <Badge variant="outline">{units[0].group_status}</Badge>}</legend>
+                {coordinator && units.every(u => !u.qualified) && <Button size="sm" variant="ghost" onClick={() => { setGrant({module, group: units[0]?.group ?? null}); setGrantReason(''); setGrantSource('Coordinator Grant'); setGrantReport('') }}>Recognize competency</Button>}
                 <div className="management-unit-grid">{units.map((unit) => <label className={'management-unit' + (unit.qualified ? ' management-unit-passed' : '')} key={unit.id}>
                   {coordinator && <input type="checkbox" aria-label={module.name + ' ' + unit.code} disabled={!isAssignable(unit)} checked={selected.includes(unit.id)}
                     onChange={(event) => toggle([unit.id], event.target.checked)} />}
-                  <strong>{unit.code}</strong><span>{unit.qualified ? 'Pass · Read-only' : unit.assignment_id ? (unit.assignment_state === 'completed' ? 'Complete' : 'Assigned') + ' · ' + unit.assignment_month?.slice(0, 7) : 'Not assigned'}</span>
+                  <strong>{unit.code}</strong><span>{unit.qualified ? (module.category==='general'?'Completed':'Pass') + ' · ' + unit.learning_status : unit.learning_status + (unit.assignment_month ? ' · ' + unit.assignment_month.slice(0, 7) : '')}</span>
                 </label>)}</div>
               </fieldset>
             })}
@@ -154,17 +172,30 @@ export function ManagementLearning({ schedule, client, identity, initialTab }: P
           <Button disabled={busy || !selected.length || !/^\d{4}-\d{2}$/.test(month) || !!current.error} onClick={() => setConfirm(true)}><CalendarPlus /> Assign Monthly Task</Button></div>
       </div>}
     </>}
+    <Dialog open={!!grant} onOpenChange={open => {if (!open && !busy) setGrant(undefined)}}><DialogContent>
+      <DialogHeader><DialogTitle>Recognize competency</DialogTitle><DialogDescription>{teacherName} · {grant?.module.name} · {grant?.group ?? 'General Training'}</DialogDescription></DialogHeader>
+      <Label>Source<select className="management-select" value={grantSource} onChange={e => setGrantSource(e.target.value)}><option>Coordinator Grant</option><option>Historical Evaluation</option></select></Label>
+      {grantSource==='Historical Evaluation' && <Label>Historical report ID<Input value={grantReport} onChange={e => setGrantReport(e.target.value)} /></Label>}
+      <Label>Effective date<Input type="date" value={grantDate} onChange={e=>setGrantDate(e.target.value)} /></Label>
+      <Label>Reason<Input value={grantReason} maxLength={1500} onChange={e=>setGrantReason(e.target.value)} /></Label>
+      <DialogFooter><Button variant="outline" disabled={busy} onClick={()=>setGrant(undefined)}>Cancel</Button><Button disabled={busy||!grantReason.trim()||!grantDate||(grantSource==='Historical Evaluation'&&!grantReport.trim())} onClick={async()=>{
+        if (!grant) return
+        if (await mutate(()=>client.rpc('muc_management_grant_module',{target_teacher:teacherId,target_module:grant.module.id,lesson_group:grant.group,reason:grantReason,source:grantSource,historical_report:grantSource==='Historical Evaluation'?grantReport:null,effective_date:grantDate}), 'Competency recognized.')) setGrant(undefined)
+      }}>Confirm recognition</Button></DialogFooter>
+    </DialogContent></Dialog>
+    <Dialog open={!!versionModule} onOpenChange={open=>{if(!open&&!busy)setVersionModule(undefined)}}><DialogContent><DialogHeader><DialogTitle>New curriculum version</DialogTitle><DialogDescription>{versionModule?.name} — previous tasks and qualifications remain attached to the previous version.</DialogDescription></DialogHeader><Label>Category<select className="management-select" value={versionCategory} onChange={e=>setVersionCategory(e.target.value as typeof versionCategory)}><option value="regular">Regular</option><option value="hc">Holiday Camp</option><option value="general">General Training</option></select></Label><Label>Reason<Input value={versionReason} onChange={e=>setVersionReason(e.target.value)} maxLength={1500}/></Label><DialogFooter><Button variant="outline" onClick={()=>setVersionModule(undefined)}>Cancel</Button><Button disabled={busy||!versionReason.trim()} onClick={async()=>{if(versionModule&&await mutate(()=>client.rpc('muc_management_new_curriculum_version',{target_module:versionModule.id,category:versionCategory,reason:versionReason}),'Curriculum version created.'))setVersionModule(undefined)}}>Create version</Button></DialogFooter></DialogContent></Dialog>
     {current && !current.error && tab === 'tasks' && <Card><CardContent className="py-5 space-y-4">
       <p className="font-semibold">{results.length} {results.length === 1 ? 'lesson' : 'lessons'} · {month}</p>
       {!results.length ? <p>{search ? 'No matching lessons. Clear your search to see all tasks.' : 'No tasks are assigned for this month.'}</p> : <div className="overflow-x-auto"><table className="management-table">
-        <thead><tr>{['Module', 'Lesson', 'Learning Status', 'MUC Status', 'Actions'].map((heading) => <th key={heading} scope="col">{heading}</th>)}</tr></thead>
+        <thead><tr>{['Module', 'Lesson', 'Learning Status', 'MUC Status', 'Task Status', 'Actions'].map((heading) => <th key={heading} scope="col">{heading}</th>)}</tr></thead>
         <tbody>{results.slice((safePage - 1) * 5, safePage * 5).map((task) => <tr key={task.id}>
           <th scope="row">{task.module}{task.original_month !== task.current_month && <small className="block font-normal text-muted-foreground">Assigned in {task.original_month.slice(0, 7)}</small>}</th>
-          <td>{task.unit}</td><td><Badge variant="secondary">{task.revision_required ? 'Revision Required' : task.state === 'completed' ? 'Complete' : 'Not Started'}</Badge></td>
+          <td>{task.unit}</td><td><Badge variant="secondary">{task.learning_status}</Badge></td>
           <td><Badge variant="outline">{task.muc_status}</Badge>
             {schedule && task.group && !task.qualified && <Button size="sm" variant="link" onClick={() => schedule(task.version_id + '/' + task.group)}>
               {task.booking_start ? 'View booking' : task.muc_status === 'Retake MUC' ? 'Book Retake' : task.muc_status === 'Ready to MUC' ? 'Book MUC' : 'Check group'}</Button>}</td>
-          {task.state === 'completed' || task.revision_required || !coordinator ? <td><Button size="sm" variant="outline" disabled={task.qualified && task.state === 'open'} onClick={() => setLesson(task)}>{task.state === 'completed' ? 'View evidence' : task.revision_required ? coordinator ? 'View history' : 'Revise' : 'Open lesson'}</Button></td> :
+          <td><Badge variant="outline">{task.task_status}</Badge>{task.carry_over_reason && <small className="block text-muted-foreground">{task.carry_over_reason}</small>}</td>
+          {task.task_status==='Paused'?<td>{coordinator?<Button size="sm" variant="outline" onClick={()=>{setResume(task);setResumeReason('')}}>Resume task</Button>:<span>Contact Coordinator</span>}</td>:task.state === 'completed' || task.revision_required || !coordinator ? <td><Button size="sm" variant="outline" disabled={task.qualified && task.state === 'open'} onClick={() => setLesson(task)}>{task.state === 'completed' ? 'View evidence' : task.revision_required ? coordinator ? 'View history' : 'Revise' : 'Open lesson'}</Button></td> :
           <td className="space-x-2"><Button size="sm" variant="outline" disabled={busy} onClick={() => { setMoving(task); setMoveMonth(task.current_month.slice(0, 7)) }}>Move</Button>
             <AlertDialog><AlertDialogTrigger asChild><Button size="sm" variant="ghost" disabled={busy || task.state !== 'open'}>Cancel Task</Button></AlertDialogTrigger>
               <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Cancel {task.module} {task.unit}?</AlertDialogTitle><AlertDialogDescription>This removes the unsubmitted task from {month}. Its assignment history is retained.</AlertDialogDescription></AlertDialogHeader>
@@ -201,6 +232,8 @@ export function ManagementLearning({ schedule, client, identity, initialTab }: P
           if (moving && await mutate(() => client.rpc('muc_management_change_assignment', { target_assignment: moving.id, expected_revision: moving.revision, operation: 'move', new_month: moveMonth + '-01' }), 'Task moved.')) setMoving(undefined)
         }}>Move Task</Button></DialogFooter>
     </DialogContent></Dialog>
+    <Dialog open={!!resume} onOpenChange={open=>{if(!open&&!busy)setResume(undefined)}}><DialogContent><DialogHeader><DialogTitle>Resume task</DialogTitle><DialogDescription>{resume?.module} · {resume?.unit}</DialogDescription></DialogHeader><Label>Reason<Input value={resumeReason} onChange={e=>setResumeReason(e.target.value)}/></Label><DialogFooter><Button variant="outline" onClick={()=>setResume(undefined)}>Cancel</Button><Button disabled={busy||!resumeReason.trim()} onClick={async()=>{if(resume&&await mutate(()=>client.rpc('muc_management_resume_task',{target_assignment:resume.id,reason:resumeReason}),'Task resumed.'))setResume(undefined)}}>Resume</Button></DialogFooter></DialogContent></Dialog>
+  </>}
   </section>
 }
 

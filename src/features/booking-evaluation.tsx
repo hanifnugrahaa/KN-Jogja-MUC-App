@@ -31,7 +31,7 @@ export function BookingEvaluation(props: EditorProps) {
     })
     return () => { active = false }
   }, [client, id])
-  if (loaded === undefined) return <p>Opening evaluationâ€¦</p>
+  if (loaded === undefined) return <p>Opening evaluation…</p>
   if (!loaded) return <div role="alert">Could not open this evaluation. <Button onClick={() => back('')}>Back to schedule</Button></div>
   return <Editor {...props} initial={loaded} />
 }
@@ -83,29 +83,28 @@ function Editor({ client, id, back, initial }: EditorProps & { initial: z.infer<
       setBusy(false)
       return
     }
-    back(values.lesson + ' Â· ' + data.score + '/100 Â· ' + (data.score >= 60 ? 'Pass' : 'Retake MUC') +
-      (operation === 'save' && !initial.checked_out ? ' Â· Check out when the session ends.' : ''))
+    back(values.lesson + ' · ' + data.score + '/100 · ' + (data.score >= 60 ? 'Pass' : 'Retake MUC') +
+      (operation === 'save' && !initial.checked_out ? ' · Check out when the session ends.' : ''))
   }
   const disabled = !lesson || result.assessed !== rubric.length || busy || dirty
   return <TooltipProvider><section className="evaluation-workspace min-w-0 space-y-4">
     <Button variant="outline" disabled={busy || (dirty && !error)} onClick={() => back('')}>Back to schedule</Button>
     <h1>MUC Evaluation</h1>
-    <p>{values.topic} Â· {values.lesson} Â· {initial.details.mode}</p>
+    <p>{values.topic} · {values.lesson} · {initial.details.mode}</p>
     <div className="flex flex-wrap items-end gap-3">
       <label className="grid gap-1 text-sm font-medium">Assessed Lesson
         <select className="rounded-md border bg-background p-2" value={lesson} onChange={e => setLesson(e.target.value)}>
           <option value="">Choose a lesson</option>{initial.choices.map(c => <option key={c}>{c}</option>)}
         </select>
       </label>
-      <Button variant="outline" onClick={() => setLesson(initial.choices[Math.floor(Math.random() * initial.choices.length)])}>Pick randomly</Button>
     </div>
     <div className="evaluation-layout">
-      <EvaluationForm locked form={form} result={result} notes={values.notes} />
+      <EvaluationForm locked polishClient={client} form={form} result={result} notes={values.notes} />
       <Summary result={result} notes={values.notes} override="automatic" />
     </div>
     {error && <p role="alert" className="management-learning-error">{error} <Button variant="outline" onClick={() => setError('')}>Retry</Button></p>}
     <div className="flex flex-wrap items-center gap-3 border-t py-4">
-      <span role="status" className="mr-auto text-sm">{error ? '' : dirty ? 'Saving draftâ€¦' : revision ? 'Draft saved' : 'Private draft'}</span>
+      <span role="status" className="mr-auto text-sm">{error ? '' : dirty ? 'Saving draft…' : revision ? 'Draft saved' : 'Private draft'}</span>
       {!lesson && <span className="text-sm">Select the assessed lesson above.</span>}
       <Button disabled={disabled} variant={initial.checked_out ? 'default' : 'outline'} onClick={() => void save('save')}>{initial.checked_out ? 'Save Evaluation' : 'Save Evaluation Only'}</Button>
       {!initial.checked_out && <Button disabled={disabled} onClick={() => void save('finish')}>Save &amp; Check Out</Button>}
@@ -115,6 +114,8 @@ function Editor({ client, id, back, initial }: EditorProps & { initial: z.infer<
 
 export function EvaluationHistory({ client, coordinator, book }: { client: SupabaseClient; coordinator: boolean; book?: (group: string) => void }) {
   const [rows, setRows] = useState<z.infer<typeof history> | null>()
+  const [correction, setCorrection] = useState<string>()
+  const [refresh, setRefresh] = useState(0)
   useEffect(() => {
     let active = true
     async function load() {
@@ -124,19 +125,20 @@ export function EvaluationHistory({ client, coordinator, book }: { client: Supab
     void load()
     const timer = setInterval(load, 15000)
     return () => { active = false; clearInterval(timer) }
-  }, [client])
+  }, [client, refresh])
+  if (correction) return <CorrectionEvaluation client={client} id={correction} back={() => {setCorrection(undefined); setRefresh(n=>n+1)}} />
   return <section className="min-w-0 space-y-4">
     <h1>{coordinator ? 'Evaluation History' : 'My Evaluations'}</h1>
-    {rows === null ? <p role="alert">Could not load evaluations.</p> : !rows ? <p>Loading evaluationsâ€¦</p> : !rows.length && <p>No saved evaluations yet.</p>}
+    {rows === null ? <p role="alert">Could not load evaluations.</p> : !rows ? <p>Loading evaluations…</p> : !rows.length && <p>No saved evaluations yet.</p>}
     {rows?.map(row => <ResultCard key={row.id} client={client} coordinator={coordinator} row={{
       ...row, publication_id:row.publication_id??null, include_notes:row.include_notes??false,
-    }} book={book} />)}
+    }} book={book} correct={coordinator ? () => setCorrection(row.id) : undefined} onPublicationChange={() => setRefresh(n => n + 1)} />)}
   </section>
 }
 
 
 type ResultRow = z.infer<typeof history>[number]
-function ResultCard({client,coordinator,row,book}:{client:SupabaseClient;coordinator:boolean;row:ResultRow;book?: (group:string)=>void}) {
+function ResultCard({client,coordinator,row,book,correct,onPublicationChange}:{client:SupabaseClient;coordinator:boolean;row:ResultRow;book?: (group:string)=>void;correct?:()=>void;onPublicationChange:()=>void}) {
  const share=!!row.publication_id
  const [include,setInclude]=useState(row.include_notes)
  const [busy,setBusy]=useState(false)
@@ -152,7 +154,7 @@ function ResultCard({client,coordinator,row,book}:{client:SupabaseClient;coordin
   const {error}=await client.rpc('muc_set_publication',{target:row.id,publish:!share,include_notes:include,expected_id:row.publication_id})
   setBusy(false)
   if(error){toast.error('Could not update publication. Reload and try again.');return}
-  location.reload()
+  onPublicationChange()
  }
  return <Card><CardContent className="space-y-3 py-4">
   <h2 className="font-semibold">{row.details.candidate} · {row.details.topic} · {row.details.lesson}</h2>
@@ -162,10 +164,35 @@ function ResultCard({client,coordinator,row,book}:{client:SupabaseClient;coordin
    <p>{share?'Published':'Private'}</p>
    <label className="flex items-center gap-2 text-sm"><Input type="checkbox" checked={include} onChange={e=>setInclude(e.target.checked)} className="size-4"/>Include Supervisor Notes</label>
    <div className="flex gap-2"><Button variant="outline" onClick={()=>void openPreview()}>Preview Report</Button>
-   <Button disabled={busy||row.score<60} onClick={()=>void publish()}>{busy?'Saving…':share?'Unpublish':'Publish'}</Button></div>
+   <Button disabled={busy||(!share&&row.score<60)} onClick={()=>void publish()}>{busy?'Saving…':share?'Unpublish':'Publish'}</Button><Button variant="outline" onClick={correct}>Correct evaluation</Button></div>
   </>}
   {book && row.can_retake && <Button onClick={()=>book(row.version+'/'+row.details.lesson)}>Book Retake</Button>}
   <ReportPreview report={preview} onClose={()=>setPreview(null)}/>
  </CardContent></Card>
+}
+
+const correctionSchema = draft.omit({checked_out:true}).extend({history:z.array(z.object({previous_score:z.number(),next_score:z.number(),reason:z.string(),changed_at:z.string()}))})
+function CorrectionEvaluation({client,id,back}:{client:SupabaseClient;id:string;back:()=>void}) {
+  const [data,setData]=useState<z.infer<typeof correctionSchema>|null>()
+  useEffect(()=>{let active=true;void client.rpc('muc_management_correction_details',{target:id}).then(r=>{if(active)setData(correctionSchema.safeParse(r.data).data??null)});return()=>{active=false}},[client,id])
+  if(data===undefined)return <p>Loading evaluation…</p>
+  if(!data)return <p role="alert">Could not load evaluation. <Button onClick={back}>Back</Button></p>
+  return <CorrectionForm client={client} id={id} initial={data} back={back}/>
+}
+function CorrectionForm({client,id,initial,back}:{client:SupabaseClient;id:string;initial:z.infer<typeof correctionSchema>;back:()=>void}) {
+  const form=useForm<Parameters<typeof assess>[0]>({defaultValues:initial.details})
+  const [ratings,notes]=useWatch({control:form.control,name:['ratings','notes']})
+  const [lesson,setLesson]=useState(initial.details.assessed)
+  const [reason,setReason]=useState('')
+  const [busy,setBusy]=useState(false)
+  const result=assess({...initial.details,ratings,notes},defaultThresholds)
+  async function save(){setBusy(true);const {error}=await client.rpc('muc_management_correct_evaluation',{target:id,expected_revision:initial.revision,assessed:lesson,ratings,notes,reason});setBusy(false);if(error)toast.error(error.message);else{toast.success('Evaluation corrected.');back()}}
+  return <TooltipProvider><section className="space-y-4 min-w-0"><Button variant="outline" onClick={back}>Back to history</Button><h1>Correct evaluation</h1>
+    <label className="grid gap-1">Assessed Lesson<select className="management-select" value={lesson} onChange={e=>setLesson(e.target.value)}>{initial.choices.map(c=><option key={c}>{c}</option>)}</select></label>
+    <div className="evaluation-layout"><EvaluationForm locked polishClient={client} form={form} result={result} notes={notes}/><Summary result={result} notes={notes} override="automatic"/></div>
+    <label className="grid gap-1">Reason for correction<Input value={reason} maxLength={1500} onChange={e=>setReason(e.target.value)}/></label>
+    <Button disabled={busy||!reason.trim()||result.assessed!==rubric.length} onClick={()=>void save()}>Save correction</Button>
+    {!!initial.history.length&&<section><h2>Correction history</h2>{initial.history.map((r,i)=><p key={i}>{formatDate(r.changed_at.slice(0,10))} · {r.previous_score} → {r.next_score} · {r.reason}</p>)}</section>}
+  </section></TooltipProvider>
 }
 

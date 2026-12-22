@@ -1,1 +1,11 @@
-{ "rewrites": [{ "source": "/trainer", "destination": "/index.html" }, { "source": "/teacher-management", "destination": "/index.html" }, { "source": "/privacy", "destination": "/index.html" }] }
+{
+  "functions": {
+    "api/management-worker.ts": { "maxDuration": 60 },
+    "api/polish-notes.ts": { "maxDuration": 40 }
+  },
+  "rewrites": [
+    { "source": "/trainer", "destination": "/index.html" },
+    { "source": "/teacher-management", "destination": "/index.html" },
+    { "source": "/privacy", "destination": "/index.html" }
+  ]
+}
