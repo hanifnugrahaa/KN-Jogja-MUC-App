@@ -1,11 +1,11 @@
 begin;
 
 insert into auth.users(id,email) values
- ('10000000-0000-4000-8000-000000000101','hanif.ardiyanta@kodingnext.com'),
+ ('10000000-0000-4000-8000-000000000101','coordinator-management-fixture@example.com'),
  ('10000000-0000-4000-8000-000000000102','teacher-a-management@example.com'),
  ('10000000-0000-4000-8000-000000000103','teacher-b-management@example.com');
 insert into auth.identities(provider_id,user_id,identity_data,provider)
-select id::text,id,jsonb_build_object('email',email,'email_verified',true,'sub',id::text),'google'
+select id::text,id,jsonb_build_object('email',case when id='10000000-0000-4000-8000-000000000101' then 'hanif.ardiyanta@kodingnext.com' else email end,'email_verified',true,'sub',id::text),'google'
 from auth.users where id::text like '10000000-0000-4000-8000-00000000010%';
 insert into auth.sessions(id,user_id) values
  ('20000000-0000-4000-8000-000000000101','10000000-0000-4000-8000-000000000101'),
