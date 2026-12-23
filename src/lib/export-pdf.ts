@@ -2,12 +2,14 @@ import autoTable from 'jspdf-autotable'
 import type { UserOptions } from 'jspdf-autotable'
 import { brand } from './brand'
 import type { loadReportFonts } from './report-font'
-import { boldFont, createBrandedPdf, pdfMargin, regularFont } from './pdf-letterhead'
+import { createBrandedPdf, defaultTheme, pdfMargin } from './pdf-letterhead'
 import { reportColumns } from './report'
 import type { Report } from './report'
 
 export async function createPdf(report: Report, fonts: Awaited<ReturnType<typeof loadReportFonts>>) {
-  const doc = await createBrandedPdf(brand.title, fonts)
+  const theme = { ...defaultTheme, regular: fonts.find(font => font.style === 'normal')!.filename.replace(/\.ttf$/, ''), bold: fonts.find(font => font.style === 'bold')!.filename.replace(/\.ttf$/, '') }
+  const {regular:regularFont,bold:boldFont}=theme
+  const doc = await createBrandedPdf(brand.title, fonts, theme)
   const margin = pdfMargin
   const ink = '#' + brand.ink
   const muted = '#' + brand.muted

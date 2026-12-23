@@ -1,3 +1,6 @@
+import regularSource from '@/assets/analytics-font/SourceSans3-Regular.ttf?url'
+import semiboldSource from '@/assets/analytics-font/SourceSans3-Semibold.ttf?url'
+
 type LocalFont = { postscriptName: string; blob: () => Promise<Blob> }
 type LocalFontWindow = Window & { queryLocalFonts?: (options: { postscriptNames: string[] }) => Promise<LocalFont[]> }
 const faces = [['SegoeUI', 'normal'], ['SegoeUI-Bold', 'bold']] as const
@@ -16,7 +19,7 @@ function canSubset(bytes: ArrayBuffer) {
   return false
 }
 
-export async function loadReportFonts() {
+async function loadSegoeFonts() {
   const browser = window as LocalFontWindow
   if (!browser.queryLocalFonts) {
     throw new ReportFontError('PDF export uses the installed Segoe UI font. Open MUC in desktop Chrome or Edge with Segoe UI installed.')
@@ -46,4 +49,21 @@ export async function loadReportFonts() {
     const base64 = btoa(Array.from(new Uint8Array(bytes), (byte) => String.fromCharCode(byte)).join(''))
     return { filename: name + '.ttf', style, base64 }
   }))
+}
+
+
+export async function loadReportFonts() {
+  try {
+    return await loadSegoeFonts()
+  } catch {
+    return Promise.all(([
+      [regularSource, 'SourceSans3-Regular.ttf', 'normal'],
+      [semiboldSource, 'SourceSans3-Semibold.ttf', 'bold'],
+    ] as const).map(async ([url, filename, style]) => {
+      const response = await fetch(url)
+      if (!response.ok) throw new ReportFontError('Could not load the report font. Check your connection and try again.')
+      const bytes = new Uint8Array(await response.arrayBuffer())
+      return { filename, style, base64: btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join('')) }
+    }))
+  }
 }

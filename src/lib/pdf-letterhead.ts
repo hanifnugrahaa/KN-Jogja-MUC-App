@@ -7,7 +7,7 @@ export const regularFont = 'SegoeUI'
 export const boldFont = 'SegoeUI-Bold'
 export const pdfMargin = 17
 
-const defaultTheme = {
+export const defaultTheme = {
   regular: regularFont, bold: boldFont, ink: '#' + brand.ink, muted: '#' + brand.muted, accent: '#' + brand.blue, titleSize: 17,
 }
 

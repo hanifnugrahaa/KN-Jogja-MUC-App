@@ -19,8 +19,10 @@ export function ReportPreview({ report, onClose }: { report: Report | null; onCl
     const candidate = report.details[0][1]
     try {
       let blob: Blob
+      let fallbackFont = false
       if (format === 'pdf') {
         const [fonts, { createPdf }] = await Promise.all([loadReportFonts(), import('@/lib/export-pdf')])
+        fallbackFont = fonts.some(font => font.filename.startsWith('SourceSans3'))
         blob = (await createPdf(report, fonts)).output('blob')
       } else {
         const { createWord } = await import('@/lib/export-word')
@@ -34,7 +36,7 @@ export function ReportPreview({ report, onClose }: { report: Report | null; onCl
       anchor.click()
       anchor.remove()
       window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-      toast.success(format === 'pdf' ? 'PDF downloaded' : 'Word document downloaded')
+      toast.success(format === 'pdf' ? (fallbackFont ? 'PDF downloaded using Source Sans 3 (Segoe UI unavailable)' : 'PDF downloaded') : 'Word document downloaded')
     } catch (error) {
       toast.error(error instanceof ReportFontError ? error.message : 'Could not generate the document. Please try again.')
     } finally {
