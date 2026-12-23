@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'react'
+import { managementError } from '@/lib/management-errors'
+import { ManagementStatus } from '@/components/management-status'
+import { useEffect, useLayoutEffect, useState } from 'react'
+import { useWorkspaceDraft } from '@/lib/workspace-draft'
 import { toast } from 'sonner'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
@@ -37,26 +40,33 @@ export function BookingEvaluation(props: EditorProps) {
 }
 
 function Editor({ client, id, back, initial }: EditorProps & { initial: z.infer<typeof draft> }) {
-  const form = useForm<Parameters<typeof assess>[0]>({ defaultValues: initial.details })
+  const [local,setLocal]=useWorkspaceDraft<{revision:number;payload:string}|null>('evaluation.'+id,null)
+  const serverPayload=JSON.stringify({assessed:initial.details.assessed,notes:initial.details.notes,ratings:initial.details.ratings})
+  const localDetails=(()=>{try{return local?detailsSchema.safeParse({...initial.details,...JSON.parse(local.payload)}).data:undefined}catch{return undefined}})()
+  const recover=!!localDetails&&local?.revision===initial.revision
+  const [conflict,setConflict]=useState(!!localDetails&&!recover&&local?.payload!==serverPayload)
+  const form = useForm<Parameters<typeof assess>[0]>({ defaultValues: recover?localDetails:initial.details })
   const [ratings, notes] = useWatch({ control: form.control, name: ['ratings', 'notes'] })
   const values = { ...initial.details, ratings, notes }
   const result = assess(values, defaultThresholds)
-  const [lesson, setLesson] = useState(initial.details.assessed)
+  const [lesson, setLesson] = useState(recover?localDetails!.assessed:initial.details.assessed)
   const [revision, setRevision] = useState(initial.revision)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const payload = JSON.stringify({ assessed: lesson, notes: values.notes, ratings: values.ratings })
-  const [saved, setSaved] = useState(payload)
+  const [saved, setSaved] = useState(serverPayload)
   const dirty = saved !== payload
 
+  useLayoutEffect(()=>{if(!conflict)setLocal(dirty?{revision,payload}:null)},[dirty,revision,payload,conflict,setLocal])
+
   useEffect(() => {
-    if (!dirty || busy || error) return
+    if (!dirty || busy || error || conflict) return
     const timer = window.setTimeout(async () => {
       setBusy(true)
       const { data, error } = await client.rpc('muc_evaluate', {
         target: id, operation: 'draft', expected_revision: revision, ...JSON.parse(payload),
       })
-      if (error || !data) setError('Draft not saved. Retry or reopen the latest version if another tab changed it.')
+      if (error || !data) setError(managementError(error,'Draft not saved. Retry or reopen the latest version if another tab changed it.'))
       else {
         setSaved(payload)
         setRevision(data.revision)
@@ -64,7 +74,7 @@ function Editor({ client, id, back, initial }: EditorProps & { initial: z.infer<
       setBusy(false)
     }, 350)
     return () => clearTimeout(timer)
-  }, [client, id, payload, dirty, revision, busy, error])
+  }, [client, id, payload, dirty, revision, busy, error, conflict])
 
   useEffect(() => {
     if (!dirty && !busy) return
@@ -79,14 +89,15 @@ function Editor({ client, id, back, initial }: EditorProps & { initial: z.infer<
       target: id, operation, expected_revision: revision, ...JSON.parse(payload),
     })
     if (error || !data) {
-      setError('Could not confirm the result. Check submissions and evaluation history before retrying.')
+      setError(managementError(error,'Could not confirm the result. Check submissions and evaluation history before retrying.'))
       setBusy(false)
       return
     }
+    setLocal(null)
     back(values.lesson + ' · ' + data.score + '/100 · ' + (data.score >= 60 ? 'Pass' : 'Retake MUC') +
       (operation === 'save' && !initial.checked_out ? ' · Check out when the session ends.' : ''))
   }
-  const disabled = !lesson || result.assessed !== rubric.length || busy || dirty
+  const disabled = !lesson || result.assessed !== rubric.length || busy || dirty || conflict
   return <TooltipProvider><section className="evaluation-workspace min-w-0 space-y-4">
     <Button variant="outline" disabled={busy || (dirty && !error)} onClick={() => back('')}>Back to schedule</Button>
     <h1>MUC Evaluation</h1>
@@ -102,6 +113,7 @@ function Editor({ client, id, back, initial }: EditorProps & { initial: z.infer<
       <EvaluationForm locked polishClient={client} form={form} result={result} notes={values.notes} />
       <Summary result={result} notes={values.notes} override="automatic" />
     </div>
+    {conflict&&localDetails&&<div role="alert" className="management-learning-error">The server evaluation changed while this device had a draft. Review before restoring your local ratings and notes.<div className="flex flex-wrap gap-2 mt-2"><Button variant="outline" onClick={()=>{setLocal(null);setConflict(false)}}>Keep latest version</Button><Button onClick={()=>{form.reset(localDetails);setLesson(localDetails.assessed);setConflict(false)}}>Restore local draft</Button></div></div>}
     {error && <p role="alert" className="management-learning-error">{error} <Button variant="outline" onClick={() => setError('')}>Retry</Button></p>}
     <div className="flex flex-wrap items-center gap-3 border-t py-4">
       <span role="status" className="mr-auto text-sm">{error ? '' : dirty ? 'Saving draft…' : revision ? 'Draft saved' : 'Private draft'}</span>
@@ -159,11 +171,11 @@ function ResultCard({client,coordinator,row,book,correct,onPublicationChange}:{c
  return <Card><CardContent className="space-y-3 py-4">
   <h2 className="font-semibold">{row.details.candidate} · {row.details.topic} · {row.details.lesson}</h2>
   <p className="text-sm">{formatDate(row.details.date)} · {row.details.mode} · Assessed lesson {row.details.assessed} · {row.details.evaluator}</p>
-  <strong>{row.score}/100 · {result.recommendation} · {row.score>=60?'Pass':'Retake MUC'}</strong>
+  <div className="flex flex-wrap items-center gap-2"><strong className="text-xl tabular-nums">{row.score}<small className="text-muted-foreground text-sm">/100</small></strong><ManagementStatus>{row.score>=60?'Pass':'Retake MUC'}</ManagementStatus><span className="text-sm">{result.recommendation}</span></div>
   {coordinator && <>
-   <p>{share?'Published':'Private'}</p>
+   <ManagementStatus>{share?'Published':'Private'}</ManagementStatus>
    <label className="flex items-center gap-2 text-sm"><Input type="checkbox" checked={include} onChange={e=>setInclude(e.target.checked)} className="size-4"/>Include Supervisor Notes</label>
-   <div className="flex gap-2"><Button variant="outline" onClick={()=>void openPreview()}>Preview Report</Button>
+   <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={()=>void openPreview()}>Preview Report</Button>
    <Button disabled={busy||(!share&&row.score<60)} onClick={()=>void publish()}>{busy?'Saving…':share?'Unpublish':'Publish'}</Button><Button variant="outline" onClick={correct}>Correct evaluation</Button></div>
   </>}
   {book && row.can_retake && <Button onClick={()=>book(row.version+'/'+row.details.lesson)}>Book Retake</Button>}
@@ -186,7 +198,7 @@ function CorrectionForm({client,id,initial,back}:{client:SupabaseClient;id:strin
   const [reason,setReason]=useState('')
   const [busy,setBusy]=useState(false)
   const result=assess({...initial.details,ratings,notes},defaultThresholds)
-  async function save(){setBusy(true);const {error}=await client.rpc('muc_management_correct_evaluation',{target:id,expected_revision:initial.revision,assessed:lesson,ratings,notes,reason});setBusy(false);if(error)toast.error(error.message);else{toast.success('Evaluation corrected.');back()}}
+  async function save(){setBusy(true);const {error}=await client.rpc('muc_management_correct_evaluation',{target:id,expected_revision:initial.revision,assessed:lesson,ratings,notes,reason});setBusy(false);if(error)toast.error(managementError(error,'Could not save the correction. Check all ratings and the assessed lesson. If the evaluation changed, reopen its latest version.'));else{toast.success('Evaluation corrected.');back()}}
   return <TooltipProvider><section className="space-y-4 min-w-0"><Button variant="outline" onClick={back}>Back to history</Button><h1>Correct evaluation</h1>
     <label className="grid gap-1">Assessed Lesson<select className="management-select" value={lesson} onChange={e=>setLesson(e.target.value)}>{initial.choices.map(c=><option key={c}>{c}</option>)}</select></label>
     <div className="evaluation-layout"><EvaluationForm locked polishClient={client} form={form} result={result} notes={notes}/><Summary result={result} notes={notes} override="automatic"/></div>

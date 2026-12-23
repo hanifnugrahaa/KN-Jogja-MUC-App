@@ -1,3 +1,5 @@
+import { managementError } from '@/lib/management-errors'
+import { useWorkspaceDraft } from '@/lib/workspace-draft'
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -22,7 +24,10 @@ const schema = z.object({
 type Props = { client: SupabaseClient; task: MonthlyTask; teacher: string; coordinator: boolean; close: (submitted: boolean | 'refused') => void }
 
 export function LessonSubmission({ client, task, teacher, coordinator, close }: Props) {
-  const [reason, setReason] = useState('')
+  const [reason, setReason] = useWorkspaceDraft('lesson.refusal.'+task.id,'')
+  const [pending,setPending]=useWorkspaceDraft<{link:string;revision:number;base:string}|null>('lesson.link.'+task.id,null)
+  const [initialPending]=useState(()=>z.object({link:z.string(),revision:z.number(),base:z.string()}).safeParse(pending).data)
+  const [conflict,setConflict]=useState(false)
   const [reviewTime, setReviewTime] = useState(0)
   const [refusing, setRefusing] = useState(false)
   const [draft, setDraft] = useState<z.infer<typeof schema>>()
@@ -46,12 +51,17 @@ export function LessonSubmission({ client, task, teacher, coordinator, close }: 
       if (error || !result.success) return setError('Could not open this lesson. Close and try again.')
       setDraft(result.data)
       setLink(result.data.drive)
+      if(!coordinator&&!task.qualified&&(!result.data.submitted||result.data.editing)&&initialPending){
+        if(initialPending.link.trim()===result.data.drive)setPending(null)
+        else if(initialPending.revision===result.data.revision&&initialPending.base===result.data.drive)setLink(initialPending.link)
+        else setConflict(true)
+      }
     })
     return () => { active = false }
-  }, [client, target_assignment])
+  }, [client, target_assignment, coordinator, task.qualified, initialPending, setPending])
 
   useEffect(() => {
-    if (!dirty || busy || saveFailed || locked || !draft) return
+    if (!dirty || busy || saveFailed || locked || !draft || conflict) return
     const timer = window.setTimeout(async () => {
       setBusy('Saving draft…')
       const { data, error } = await client.rpc('muc_management_submission', {
@@ -59,11 +69,11 @@ export function LessonSubmission({ client, task, teacher, coordinator, close }: 
       })
       const result = schema.safeParse(data)
       if (error || !result.success) setSaveFailed(true)
-      else setDraft(result.data)
+      else {setDraft(result.data);setPending(previous=>previous?.link===link?null:previous?{...previous,revision:result.data.revision,base:result.data.drive}:null)}
       setBusy('')
     }, 400)
     return () => window.clearTimeout(timer)
-  }, [busy, client, dirty, draft, link, locked, saveFailed, target_assignment])
+  }, [busy, client, dirty, draft, link, locked, saveFailed, target_assignment, conflict, setPending])
 
   useEffect(() => {
     if (!dirty && !busy) return
@@ -121,7 +131,7 @@ export function LessonSubmission({ client, task, teacher, coordinator, close }: 
       target_assignment, operation: draft?.editing ? 'edit-submit' : 'submit', expected_revision: draft?.revision, link, expected_files: draft?.files,
     })
     setBusy('')
-    if (schema.safeParse(data).data?.submitted) close(true)
+    if (schema.safeParse(data).data?.submitted){setPending(null);close(true)}
     else setError('Submission could not be confirmed. Reopen this lesson to check the latest draft.')
   }
 
@@ -130,7 +140,7 @@ export function LessonSubmission({ client, task, teacher, coordinator, close }: 
     setBusy('Saving draft…')
     const {data,error}=await client.rpc('muc_management_submission',{target_assignment,operation,expected_revision:draft.revision,link})
     const next=schema.safeParse(data)
-    if(error||!next.success)setError(error?.message??'Could not edit submission.')
+    if(error||!next.success)setError(managementError(error,'Could not edit this submission. Check the evidence and reopen the latest revision before retrying.'))
     else {setDraft(next.data);setLink(next.data.drive)}
     setBusy('')
   }
@@ -140,8 +150,8 @@ export function LessonSubmission({ client, task, teacher, coordinator, close }: 
       target_assignment, expected_revision: draft?.revision, reason: reason.trim(),
     })
     setBusy('')
-    if (result.error) setError('Could not request a revision. Reopen the lesson to check its status.')
-    else close('refused')
+    if (result.error) setError(managementError(result.error,'Could not request a revision. Reopen the lesson to check its status.'))
+    else {setReason('');close('refused')}
   }
 
   const canClose = !busy && (!dirty || saveFailed)
@@ -184,7 +194,7 @@ export function LessonSubmission({ client, task, teacher, coordinator, close }: 
           <div className="space-y-2">
             <Label htmlFor="project-drive">Google Drive link</Label>
             <Input id="project-drive" type="url" value={link} maxLength={2048} placeholder="https://drive.google.com/…" disabled={!!busy && busy !== 'Saving draft…'}
-              onChange={event => { setLink(event.target.value); setSaveFailed(false); setError('') }} />
+              onChange={event => { setLink(event.target.value); if(draft)setPending({link:event.target.value,revision:draft.revision,base:draft.drive});setConflict(false);setSaveFailed(false); setError('') }} />
             <p className="text-xs text-muted-foreground">{link.trim() && !valid ? 'Enter a Google Drive sharing link.' : 'Share the project with your Coordinator Teacher.'}</p>
           </div>}
       </>}
@@ -197,13 +207,14 @@ export function LessonSubmission({ client, task, teacher, coordinator, close }: 
       <p role="status"  className="text-sm text-muted-foreground">{busy || (!draft ? error ? '' : 'Loading…' : locked ? draft.submitted ? 'Complete' : 'Revision Required' : dirty ? saveFailed ? '' : 'Saving draft…' : draft.drive || total ? 'Draft saved' : 'Add a file or link to submit.')}</p>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {uploadFailed && <div role="alert">Verify the attached files before submission. <Button variant="outline" onClick={()=>setUploadFailed(false)}>Confirm file list</Button></div>}
-      {saveFailed && <div role="alert">Changes not saved. Copy your link before closing. <Button variant="outline" onClick={() => setSaveFailed(false)}>Retry</Button></div>}
+      {conflict&&pending&&<div role="alert" className="management-learning-error">This lesson changed since your local draft. Review the current link before restoring your previous input.<div className="flex flex-wrap gap-2 mt-2"><Button variant="outline" onClick={()=>{setPending(null);setConflict(false)}}>Keep current link</Button><Button onClick={()=>{if(draft){setLink(pending.link);setPending({...pending,revision:draft.revision,base:draft.drive});setConflict(false)}}}>Restore local link</Button></div></div>}
+      {saveFailed && <div role="alert">Server save failed. Your link remains on this device. <Button variant="outline" onClick={() => setSaveFailed(false)}>Retry</Button></div>}
       <DialogFooter>
         <Button variant="outline" disabled={!canClose} onClick={() => close(false)}>Close</Button>
         {coordinator && draft?.submitted && !task.qualified && (refusing
           ? <Button disabled={!!busy || !reason.trim()} onClick={() => void refuse()}>Confirm revision request</Button>
           : <Button variant="outline" disabled={!!busy} onClick={() => { setReviewTime(Date.now()); setRefusing(true) }}>Request revision</Button>)}
-        {!locked && <Button disabled={!draft || dirty || !!busy || uploadFailed || (link.trim() ? !valid : !total) || total > limit} onClick={() => void submit()}>{draft?.history.length || draft?.editing ? 'Resubmit' : 'Submit'}</Button>}
+        {!locked && <Button disabled={!draft || dirty || conflict || !!busy || uploadFailed || (link.trim() ? !valid : !total) || total > limit} onClick={() => void submit()}>{draft?.history.length || draft?.editing ? 'Resubmit' : 'Submit'}</Button>}
       </DialogFooter>
     </DialogContent>
   </Dialog>

@@ -1,12 +1,13 @@
+import { ConfirmDraftAction } from '@/components/confirm-draft-action'
+import { WorkspaceDraftContext, clearWorkspaceDrafts, useWorkspaceDraft } from '@/lib/workspace-draft'
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
-import { Home, LockKeyhole, LogOut, Settings2 } from 'lucide-react'
+import { ArrowUpRight, BookOpen, CalendarDays, ClipboardCheck, Clock3, CircleHelp, GraduationCap, Home, ListTodo, LockKeyhole, LogOut, Menu, Search, Settings2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Badge } from '@/components/ui/badge'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { brand } from '@/lib/brand'
 import { accountRosterSchema, activationRosterSchema, managementIdentitySchema, managementMenus, managementPath } from '@/lib/management-access'
 import type { ManagementIdentity, ManagementMenu } from '@/lib/management-access'
@@ -21,6 +22,9 @@ import { ManagementLearning } from './management-learning'
 import { ManagementActivities } from './management-activities'
 import { ManagementRecap } from './management-recap'
 import { ManagementNotifications } from './management-notifications'
+import { ManagementStatus } from '@/components/management-status'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
+import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 
 type Access = Extract<ManagementIdentity, { role: 'coordinator' | 'teacher' }>
 type Account = ReturnType<typeof accountRosterSchema.parse>[number]
@@ -101,6 +105,7 @@ export function ManagementPortal({ client }: { client: SupabaseClient }) {
     const result = await client.auth.signOut({ scope: 'local' })
     if (result.error) setError('Could not sign out. Please try again.')
     else {
+      if(session?.user.id)clearWorkspaceDrafts(session.user.id)
       setSnapshot(undefined)
       setError('')
       setSigningIn(false)
@@ -130,7 +135,7 @@ export function ManagementPortal({ client }: { client: SupabaseClient }) {
     {error && <p role="alert">{error}</p>}
     <Button variant="ghost" onClick={() => void signOut()}>Sign out</Button>
   </Gate>
-  return <Workspace key={identity.role === 'teacher' ? identity.teacher_id : session.user.id} client={client} identity={identity} signOut={signOut} error={error} />
+  return <WorkspaceDraftContext.Provider value={session.user.id + ':' + (identity.role === 'teacher' ? identity.teacher_id : 'coordinator')}><Workspace key={identity.role === 'teacher' ? identity.teacher_id : session.user.id} client={client} identity={identity} signOut={signOut} error={error} /></WorkspaceDraftContext.Provider>
 }
 
 function Activation({ client, onActivated }: { client: SupabaseClient; onActivated: () => void }) {
@@ -193,36 +198,79 @@ function Activation({ client, onActivated }: { client: SupabaseClient; onActivat
   </form>
 }
 
+const workspacePages=['home','accounts','tracking','tasks','schedule','evaluations','activities','recap'] as const
+type WorkspacePage=typeof workspacePages[number]
+function readWorkspacePage():WorkspacePage {
+ const value=window.location.hash.slice(1)
+ return workspacePages.find(page=>page===value)??'home'
+}
 function Workspace({ client, identity, signOut, error }: { client: SupabaseClient; identity: Access; signOut: () => Promise<void>; error: string }) {
-  const [page, setPage] = useState<'home' | 'accounts' | 'tracking' | 'tasks' | 'schedule' | 'evaluations' | 'activities' | 'recap'>('home')
+  const [page,setPageState]=useState<WorkspacePage>(readWorkspacePage)
+  useEffect(()=>{const onPop=()=>setPageState(readWorkspacePage());window.addEventListener('popstate',onPop);return()=>window.removeEventListener('popstate',onPop)},[])
+  function setPage(next:WorkspacePage){if(next!==readWorkspacePage())window.history.pushState(null,'','#'+next);setPageState(next)}
   const [group, setGroup] = useState('')
+  const [mobileNavigation, setMobileNavigation] = useState(false)
+  const [helpOpen,setHelpOpen]=useState(false)
+  const [helpQuery,setHelpQuery]=useState('')
+  const [quickOpen,setQuickOpen]=useState(false)
+  const [quickSearch,setQuickSearch]=useState('')
+  const [recentPages,setRecentPages]=useWorkspaceDraft<WorkspacePage[]>('workspace.recent',[])
+  useEffect(()=>{const shortcut=(event:KeyboardEvent)=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){event.preventDefault();setQuickSearch('');setQuickOpen(true)}};window.addEventListener('keydown',shortcut);return()=>window.removeEventListener('keydown',shortcut)},[])
   const canSchedule = identity.role === 'coordinator' || identity.menus.includes('schedule')
   const canTrack = identity.role === 'coordinator' || identity.menus.includes('module-tracking')
   const canViewTasks = identity.role === 'coordinator' || identity.menus.includes('monthly-task')
   const canEvaluate = identity.role === 'coordinator' || identity.menus.includes('my-evaluations')
   const canRecap = identity.role === 'coordinator' || identity.menus.includes('activity-recap')
-  const visiblePage = page === 'evaluations' && !canEvaluate || (page === 'schedule' || page==='activities') && !canSchedule || page==='recap'&&!canRecap || page === 'tracking' && !canTrack || page === 'tasks' && !canViewTasks ? 'home' : page
+  const visiblePage = page==='accounts'&&identity.role!=='coordinator' || page === 'evaluations' && !canEvaluate || (page === 'schedule' || page==='activities') && !canSchedule || page==='recap'&&!canRecap || page === 'tracking' && !canTrack || page === 'tasks' && !canViewTasks ? 'home' : page
+  const navigation = [
+    { id: 'home', label: 'Home', icon: Home, visible: true },
+    { id: 'tracking', label: identity.role === 'coordinator' ? 'Learning' : 'Module Tracking', icon: BookOpen, visible: canTrack },
+    { id: 'tasks', label: 'Monthly Task', icon: ListTodo, visible: identity.role === 'teacher' && canViewTasks },
+    { id: 'schedule', label: 'MUC Schedule', icon: CalendarDays, visible: canSchedule },
+    { id: 'activities', label: 'Training & Self Learning', icon: GraduationCap, visible: canSchedule },
+    { id: 'evaluations', label: identity.role === 'coordinator' ? 'Evaluation History' : 'My Evaluations', icon: ClipboardCheck, visible: canEvaluate },
+    { id: 'recap', label: 'Activity Recap', icon: Clock3, visible: canRecap },
+    { id: 'accounts', label: 'Administration', icon: Settings2, visible: identity.role === 'coordinator' },
+  ] as const
+  function navigate(id: typeof page) {
+    if (id === 'schedule') setGroup('')
+    setPage(id)
+    setRecentPages(previous=>[id,...previous.filter(p=>p!==id)].slice(0,4))
+    setMobileNavigation(false)
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }
+  const help:Record<WorkspacePage,string> = {
+    home: identity.role==='coordinator'?'Choose Learning to assign tasks, then use MUC Schedule to supervise assessments.':'Start with Monthly Task, submit evidence for each lesson, then book a MUC when the group is ready.',
+    tracking: identity.role==='coordinator'?'Choose a teacher and expand a module. Select unfinished lessons and assign them to a month. Use Module View to compare teachers.':'Expand a module to see learning and teaching qualification for each lesson. Pass means the lesson group is qualified.',
+    tasks:'Complete each assigned lesson by submitting a Drive link or files totaling up to 5 MB. A complete lesson group becomes ready to book.',
+    schedule:identity.role==='coordinator'?'Open available slots, book for a teacher or manage their requests. After check-in, open the evaluation. Evaluation Only records a score without attendance credit. All times use Western Indonesian Time (WIB).':'Choose a ready lesson group, available time and session mode. Review all lesson plans before your Mock-Up Class (MUC). Times are shown in Western Indonesian Time (WIB).',
+    activities:'Choose an activity, date, time and lessons. Self Learning requires check-in photo, location and lesson evidence. Training requests require Coordinator approval.',
+    evaluations:'Review saved scores and recommendations. A score of 60 or more qualifies the assessed lesson group.',
+    recap:'Choose a month to review recorded attendance and verified minutes. Request or review corrections before the period is finalized.',
+    accounts:'Generate an activation code for an unlinked teacher and share it privately. Use Manage to change menu access or account status.'
+  }
+  const quickResults=navigation.filter(item=>item.visible&&item.label.toLowerCase().includes(quickSearch.toLowerCase())).sort((a,b)=>quickSearch.trim()?0:(recentPages.includes(a.id)?recentPages.indexOf(a.id):99)-(recentPages.includes(b.id)?recentPages.indexOf(b.id):99))
+  const currentLabel = navigation.find(item => item.id === visiblePage)?.label ?? 'Home'
+  const navigationItems = <nav aria-label="Teacher Management">
+    {navigation.filter(item => item.visible).map(({ id, label, icon: Icon }) => <Button key={id} variant={visiblePage === id ? 'secondary' : 'ghost'} aria-current={visiblePage === id ? 'page' : undefined} onClick={() => navigate(id)}><Icon aria-hidden="true" /> <span>{label}</span></Button>)}
+  </nav>
+  const account = <div className="management-account">
+    <strong>{identity.name}</strong>
+    <span>{identity.role === 'coordinator' ? 'Coordinator Teacher' : 'Teacher'}</span>
+    <Button variant="ghost" className="management-mobile-public-link" asChild><a href="/"> <ArrowUpRight aria-hidden="true"/> MUC Result</a></Button>
+    <ConfirmDraftAction title="Sign out?" description="Unsubmitted local drafts on this device will be cleared. Submitted work remains available." action="Sign out" variant="ghost" onConfirm={()=>void signOut()}><LogOut aria-hidden="true" /> Sign out</ConfirmDraftAction>
+  </div>
   return <div className="management-shell">
     <aside className="management-sidebar">
-      <img src={brand.logo} alt="Koding Next" width={112} />
-      <nav aria-label="Teacher Management">
-        <Button variant={page === 'home' ? 'secondary' : 'ghost'} aria-current={page === 'home' ? 'page' : undefined} onClick={() => setPage('home')}><Home /> Home</Button>
-        {canSchedule && <Button variant={visiblePage === 'schedule' ? 'secondary' : 'ghost'} aria-current={visiblePage === 'schedule' ? 'page' : undefined} onClick={() => { setGroup(''); setPage('schedule') }}>MUC Schedule</Button>}
-        {canSchedule && <Button variant={visiblePage === 'activities'?'secondary':'ghost'} onClick={()=>setPage('activities')}>Training &amp; Self Learning</Button>}
-        {canRecap && <Button variant={visiblePage==='recap'?'secondary':'ghost'} onClick={()=>setPage('recap')}>Activity Recap</Button>}
-        {canEvaluate && <Button variant={visiblePage === 'evaluations' ? 'secondary' : 'ghost'} onClick={() => setPage('evaluations')}>{identity.role === 'coordinator' ? 'Evaluation History' : 'My Evaluations'}</Button>}
-        {canTrack && <Button variant={visiblePage === 'tracking' ? 'secondary' : 'ghost'} aria-current={visiblePage === 'tracking' ? 'page' : undefined} onClick={() => setPage('tracking')}>{identity.role === 'coordinator' ? 'Learning' : 'Module Tracking'}</Button>}
-        {identity.role === 'teacher' && canViewTasks && <Button variant={visiblePage === 'tasks' ? 'secondary' : 'ghost'} aria-current={visiblePage === 'tasks' ? 'page' : undefined} onClick={() => setPage('tasks')}>Monthly Task</Button>}
-        {identity.role === 'coordinator' && <Button variant={page === 'accounts' ? 'secondary' : 'ghost'} aria-current={page === 'accounts' ? 'page' : undefined} onClick={() => setPage('accounts')}><Settings2 /> Administration</Button>}
-      </nav>
-      <div className="management-account">
-        <strong>{identity.name}</strong>
-        <span>{identity.role === 'coordinator' ? 'Coordinator Teacher' : 'Teacher'}</span>
-        <Button variant="ghost" onClick={() => void signOut()}><LogOut /> Sign out</Button>
-      </div>
+      <div className="management-workspace-brand"><img src={brand.logo} alt="Koding Next" width={106} /><span>Teach Lab</span></div>
+      {navigationItems}
+      {account}
     </aside>
     <main className="management-main">
-      <header><div className="flex items-center gap-3 ml-auto"><ManagementNotifications client={client}/><a className="management-link" href="/">MUC Result</a></div></header>
+      <header className="management-topbar">
+        <div className="management-mobile-navigation"><Sheet open={mobileNavigation} onOpenChange={setMobileNavigation}><SheetTrigger asChild><Button variant="outline" size="icon" aria-label="Open workspace menu"><Menu /></Button></SheetTrigger><SheetContent side="left" className="management-mobile-sheet"><SheetTitle>Teach Lab</SheetTitle><SheetDescription className="sr-only">Workspace navigation</SheetDescription>{navigationItems}{account}</SheetContent></Sheet><span>{currentLabel}</span></div>
+        <div className="management-topbar-actions"><Button variant="ghost" className="min-h-11 min-w-11" aria-label="Find a workspace page (Ctrl+K)" onClick={()=>{setQuickSearch('');setQuickOpen(true)}}><Search/><span className="hidden sm:inline">Search</span><kbd className="hidden lg:inline text-xs text-muted-foreground">Ctrl K</kbd></Button><Button variant="ghost" size="icon" className="min-h-11 min-w-11" aria-label="Help for this page" onClick={()=>{setHelpQuery('');setHelpOpen(true)}}><CircleHelp/></Button><ManagementNotifications client={client}/><a className="management-link" href="/" aria-label="MUC Result"><span className="management-public-label">MUC Result</span> <ArrowUpRight size={15} aria-hidden="true" /></a></div>
+      </header>
       {error && <p role="alert">{error}</p>}
       {visiblePage === 'recap' ? <ManagementRecap client={client} coordinator={identity.role==='coordinator'}/> : visiblePage === 'activities' ? <ManagementActivities client={client} coordinator={identity.role==='coordinator'} onTasks={()=>setPage('tasks')}/> : visiblePage === 'evaluations'
         ? <EvaluationHistory client={client} coordinator={identity.role === 'coordinator'} book={canSchedule && identity.role === 'teacher' ? value => { setGroup(value); setPage('schedule') } : undefined} />
@@ -234,33 +282,23 @@ function Workspace({ client, identity, signOut, error }: { client: SupabaseClien
         ? <Accounts client={client} />
         : <>
           <h1>Welcome, {identity.name}</h1>
-          {identity.role === 'coordinator' ? <Card>
-            <CardHeader><CardTitle>Account Management</CardTitle></CardHeader>
-            <CardContent className="space-y-4">
-              <p>Set up teacher profiles, issue activation codes and manage menu access.</p>
-              <Button onClick={() => setPage('accounts')}>Open Account Management</Button>
-            </CardContent>
-          </Card> : <Card>
-            <CardHeader><CardTitle>Your workspace access</CardTitle></CardHeader>
-            <CardContent className="space-y-4">
-              <p>Your Google account is linked to your teacher profile.</p>
-              {identity.menus.length ? <ul className="flex flex-wrap gap-2" aria-label="Enabled menus">
-                {identity.menus.map((menu) => <li key={menu}><Badge variant="secondary">{managementMenus[menu]}</Badge></li>)}
-              </ul> : <p>Your coordinator has not enabled any menus for you.</p>}
-              <p className="text-muted-foreground">Teacher workspace features will appear here as they become available.</p>
-            </CardContent>
-          </Card>}
+          <section className="management-home-panel"><h2>{identity.role === 'coordinator' ? 'Teacher development' : 'Your learning workspace'}</h2>
+            <p>{identity.role === 'coordinator' ? 'Assign learning tasks, review teacher progress and manage MUC sessions.' : 'Continue your monthly tasks, track lesson readiness and book your MUC.'}</p>
+            {(identity.role === 'coordinator' || canViewTasks || canTrack || canSchedule) && <Button onClick={() => navigate(identity.role === 'coordinator' ? 'tracking' : canViewTasks ? 'tasks' : canTrack ? 'tracking' : 'schedule')}>{identity.role === 'coordinator' ? 'Open Learning' : canViewTasks ? 'Open Monthly Task' : canTrack ? 'Open Module Tracking' : 'Open MUC Schedule'} <ArrowUpRight aria-hidden="true" /></Button>}
+          </section>
+          <section className="management-home-links"><h2>Workspace</h2>{navigation.filter(item=>item.visible && item.id!=='home').map(({id,label,icon:Icon})=><button key={id} onClick={()=>navigate(id)}><Icon aria-hidden="true"/><span>{label}</span><ArrowUpRight aria-hidden="true"/></button>)}</section><p className="text-sm text-muted-foreground">For help with learning tasks, MUC bookings or access, contact your Coordinator Teacher.</p>
         </>}
-    </main>
+    </main><Dialog open={quickOpen} onOpenChange={setQuickOpen}><DialogContent><DialogHeader><DialogTitle>Find a workspace page</DialogTitle><DialogDescription>Search or choose a page you can access. Press Enter when one result matches.</DialogDescription></DialogHeader><Input autoFocus aria-label="Find a page" placeholder="Search workspace" value={quickSearch} onChange={e=>setQuickSearch(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&quickResults.length===1){e.preventDefault();setQuickOpen(false);navigate(quickResults[0].id)}else if(e.key==='ArrowDown'){e.preventDefault();document.querySelector<HTMLButtonElement>('[data-quick-result]')?.focus()}}}/><div className="grid gap-1">{quickResults.map(({id,label,icon:Icon})=><Button key={id} data-quick-result variant="ghost" className="justify-start min-h-11" onKeyDown={e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const buttons=Array.from(document.querySelectorAll<HTMLButtonElement>('[data-quick-result]'));buttons[(buttons.indexOf(e.currentTarget)+(e.key==='ArrowDown'?1:buttons.length-1))%buttons.length]?.focus()}}} onClick={()=>{setQuickOpen(false);navigate(id)}}><Icon aria-hidden="true"/>{label}</Button>)}{!quickResults.length&&<p role="status" className="text-sm text-muted-foreground">No pages match your search.</p>}</div></DialogContent></Dialog><Dialog open={helpOpen} onOpenChange={setHelpOpen}><DialogContent><DialogHeader><DialogTitle>{currentLabel} help</DialogTitle><DialogDescription>How to use this part of Teach Lab</DialogDescription></DialogHeader><p className="text-sm">{help[visiblePage]}</p><Input aria-label="Search workflow help" placeholder="Search other workflows" value={helpQuery} onChange={e=>setHelpQuery(e.target.value)}/>{helpQuery.trim()&&<div className="space-y-3 max-h-60 overflow-y-auto">{navigation.filter(n=>n.visible&&[n.label,help[n.id]].some(v=>v.toLowerCase().includes(helpQuery.toLowerCase()))).map(n=><section key={n.id}><h3 className="font-semibold">{n.label}</h3><p className="text-sm">{help[n.id]}</p></section>)}{!navigation.some(n=>n.visible&&[n.label,help[n.id]].some(v=>v.toLowerCase().includes(helpQuery.toLowerCase())))&&<p role="status" className="text-sm text-muted-foreground">No matching workflow help.</p>}</div>}<p className="text-sm text-muted-foreground">For questions or access issues, contact your Coordinator Teacher.</p><Button onClick={()=>setHelpOpen(false)}>Done</Button></DialogContent></Dialog>
   </div>
 }
 
 function Accounts({ client }: { client: SupabaseClient }) {
-  const [activeReason,setActiveReason]=useState('')
+  const [activeReason,setActiveReason]=useWorkspaceDraft('accounts.reason','')
+  const [menuTarget,setMenuTarget]=useWorkspaceDraft('accounts.target','')
   const [accounts, setAccounts] = useState<Account[] | null>(null)
   const [selectedId, setSelectedId] = useState('')
-  const [query, setQuery] = useState('')
-  const [menus, setMenus] = useState<ManagementMenu[]>([])
+  const [query, setQuery] = useWorkspaceDraft('accounts.query','')
+  const [menus, setMenus] = useWorkspaceDraft<ManagementMenu[]>('accounts.menus',[])
   const [revealed, setRevealed] = useState<{ id: string; code: string }>()
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
@@ -294,6 +332,7 @@ function Accounts({ client }: { client: SupabaseClient }) {
       if (operation === 'reveal' && typeof result.data?.code === 'string') {
         setRevealed({ id: account.id, code: result.data.code })
       } else {
+        if(operation==='menus'||operation==='unlink'){setMenuTarget('');setActiveReason('')}
         setStatus(operation === 'unlink' ? 'Account unlinked.' : operation === 'generate' ? 'Activation code generated.' : 'Menu access saved.')
         setAccounts(await fetchAccounts())
       }
@@ -321,25 +360,24 @@ function Accounts({ client }: { client: SupabaseClient }) {
       {!!visible?.length && <div className="overflow-x-auto"><table className="management-table">
         <thead><tr>{['Teacher', 'Google account', 'Status', 'Activation code', 'Access'].map((title) => <th key={title} scope="col">{title}</th>)}</tr></thead>
         <tbody>{visible.map((account) => <tr key={account.id}>
-          <th scope="row">{account.name}</th>
-          <td>{account.email ?? 'Not linked'}</td>
-          <td><Badge variant="secondary">{!account.active ? 'Inactive' : account.linked ? 'Active' : 'Pending'}</Badge></td>
-          <td>{account.linked || !account.active ? <span className="inline-flex items-center gap-2"><LockKeyhole size={14} /> Disabled</span>
+          <th scope="row" data-label="Teacher">{account.name}</th>
+          <td data-label="Google account">{account.email ?? 'Not linked'}</td>
+          <td data-label="Status"><ManagementStatus>{!account.active ? 'Inactive' : account.linked ? 'Active' : 'Pending'}</ManagementStatus></td>
+          <td data-label="Activation code">{account.linked || !account.active ? <span className="inline-flex items-center gap-2"><LockKeyhole size={14} /> Disabled</span>
             : account.has_code ? <div className="flex flex-wrap items-center gap-1">
               {revealed?.id === account.id ? <><code aria-label="Activation code">{revealed.code}</code><Button size="sm" variant="ghost" onClick={() => setRevealed(undefined)}>Hide</Button></>
                 : <Button size="sm" variant="outline" disabled={busy} onClick={() => void action('reveal', account)}>Reveal</Button>}
               <Button size="sm" variant="ghost" disabled={busy} onClick={() => void action('generate', account)}>Regenerate</Button>
             </div> : <Button size="sm" variant="outline" disabled={busy} onClick={() => void action('generate', account)}>Generate code</Button>}</td>
-          <td><Button size="sm" variant="ghost" disabled={busy} aria-label={'Manage ' + account.name} onClick={() => {
-            setRevealed(undefined); setSelectedId(account.id); setMenus(account.menus)
+          <td data-label="Access"><Button size="sm" variant="outline" disabled={busy} aria-label={'Manage ' + account.name} onClick={() => {
+            setRevealed(undefined); setSelectedId(account.id); const target=account.id+'/'+account.active+'/'+account.menus.slice().sort().join(','); if(menuTarget!==target){setMenuTarget(target);setActiveReason('');setMenus(account.menus)}
           }}>Manage</Button></td>
         </tr>)}</tbody>
       </table></div>}
     </CardContent></Card>
-    {selected && <Card>
-      <CardHeader><CardTitle>Menu access · {selected.name}</CardTitle></CardHeader>
-      <CardContent className="space-y-4">
-        <div className="flex flex-wrap items-end gap-2"><Label>Account status reason<Input value={activeReason} onChange={e=>setActiveReason(e.target.value)} maxLength={500}/></Label><AlertDialog><AlertDialogTrigger asChild><Button variant="outline" disabled={busy||!activeReason.trim()}>{selected.active?'Deactivate teacher':'Reactivate teacher'}</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{selected.active?'Deactivate':'Reactivate'} {selected.name}?</AlertDialogTitle><AlertDialogDescription>{selected.active?'Future bookings will be cancelled and access will be suspended. Academic history is retained.':'This restores access to the existing teacher identity.'}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Back</AlertDialogCancel><AlertDialogAction onClick={async()=>{setBusy(true);const r=await client.rpc('muc_management_set_teacher_active',{target_teacher:selected.id,active_state:!selected.active,reason:activeReason});setBusy(false);if(r.error)setError(r.error.message);else{setActiveReason('');setAccounts(await fetchAccounts())}}}>Confirm</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog></div>
+    {selected && <Sheet open={!!selected} onOpenChange={open=>{if(!open&&!busy)setSelectedId('')}}><SheetContent side="right" className="w-full sm:max-w-lg overflow-y-auto p-5"><SheetTitle>Menu access · {selected.name}</SheetTitle><SheetDescription>Manage this teacher’s access and account status.</SheetDescription>{error&&<p role="alert" className="management-learning-error">{error}</p>}
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-end gap-2"><Label>Account status reason<Input value={activeReason} onChange={e=>setActiveReason(e.target.value)} maxLength={500}/></Label><AlertDialog><AlertDialogTrigger asChild><Button variant="outline" disabled={busy||!activeReason.trim()}>{selected.active?'Deactivate teacher':'Reactivate teacher'}</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{selected.active?'Deactivate':'Reactivate'} {selected.name}?</AlertDialogTitle><AlertDialogDescription>{selected.active?'Future bookings will be cancelled and access will be suspended. Academic history is retained.':'This restores access to the existing teacher identity.'}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Back</AlertDialogCancel><AlertDialogAction onClick={async()=>{setBusy(true);const r=await client.rpc('muc_management_set_teacher_active',{target_teacher:selected.id,active_state:!selected.active,reason:activeReason});setBusy(false);if(r.error)setError('Could not change account status. Check the reason and reload the profile before retrying.');else{setActiveReason('');setAccounts(await fetchAccounts())}}}>Confirm</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog></div>
         <fieldset disabled={busy} className="flex flex-wrap gap-5"><legend className="sr-only">Enabled teacher menus</legend>
           {Object.entries(managementMenus).map(([key, label]) => {
             const menu = key as ManagementMenu
@@ -353,7 +391,7 @@ function Accounts({ client }: { client: SupabaseClient }) {
         </fieldset>
         <div className="flex flex-wrap gap-3">
           <Button disabled={busy} onClick={() => void action('menus', selected)}>Save Access</Button>
-          <Button variant="outline" disabled={busy} onClick={() => setSelectedId('')}>Cancel</Button>
+          <ConfirmDraftAction title="Discard account access draft?" description="Your unsaved menu and reason changes will be cleared." action="Discard draft" disabled={busy} onConfirm={()=>{setMenuTarget('');setActiveReason('');setSelectedId('')}}>Discard draft</ConfirmDraftAction>
           {selected.linked && <AlertDialog>
             <AlertDialogTrigger asChild><Button variant="outline" disabled={busy}>Unlink Google account</Button></AlertDialogTrigger>
             <AlertDialogContent>
@@ -365,7 +403,7 @@ function Accounts({ client }: { client: SupabaseClient }) {
             </AlertDialogContent>
           </AlertDialog>}
         </div>
-      </CardContent>
-    </Card>}
+      </div>
+    </SheetContent></Sheet>}
   </>
 }

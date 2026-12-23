@@ -149,7 +149,7 @@ function PublicEvaluations({ client, navigating }: { client: SupabaseClient; nav
       <div className="public-results-inner">
         <header className="public-results-header">
           <img className="public-results-logo" src={brand.logo} width={94} height={43} alt={brand.name} />
-          <div className="public-header-actions">
+          <div className={'public-header-actions' + (import.meta.env.VITE_TEACHER_MANAGEMENT_ENABLED === 'true' ? ' public-management-actions' : '')}>
           {import.meta.env.VITE_TEACHER_MANAGEMENT_ENABLED === 'true'
             ? <ManagementPublicSchedule client={client} />
             : <><TeacherSubmission /><MucSchedulePopup client={client} /></>}
@@ -171,7 +171,7 @@ function PublicEvaluations({ client, navigating }: { client: SupabaseClient; nav
             onPage: (page) => setFilters((previous) => ({ ...previous, page })),
           }} />}
         <footer className="public-results-credit">
-          <p>Public MUC evaluation reports for coding teacher candidates at Koding Next Yogyakarta.</p>
+          <p>Public Mock-Up Class (MUC) evaluation reports for coding teachers at Koding Next Yogyakarta.</p>
           <span>Made by Coordinator Teacher</span>
           <a className="ml-2 underline underline-offset-4" href="/privacy">Privacy Policy</a>
         </footer>

@@ -458,41 +458,40 @@
 .mobile-result-detail { display:none; }
 .public-results-logo, .trainer-card-logo { height: auto; filter: brightness(0) invert(1); }
 .public-results h1 {
-  margin: clamp(37px, 8vh, 80px) 0 clamp(20px, 4vw, 38px);
-  font: 780 clamp(2.25rem, 6vw, 4.15rem)/1.1 var(--font-heading);
+  margin: clamp(28px, 5vh, 48px) 0 26px;
+  font: 750 2.65rem/1.17 var(--font-heading);
   letter-spacing: -.03em;
   text-align: center;
 }
 .public-dashboard-login {
-  min-height: 39px;
+  min-height: 44px;
   gap: 8px;
   padding-inline: 12px;
   border-color: #a6d9ff50;
   border-radius: .58rem;
   color: #eef8ff;
   font-weight: 620;
-  background: linear-gradient(145deg, #c6e7ff22, #5494d416 72%, #86cdff26);
-  backdrop-filter: blur(14px) saturate(140%);
-  box-shadow: inset 0 1px 1px #fff2;
+  background: #173b5b;
 }
 .public-dashboard-login svg { color: #a8d8fb; }
 .public-dashboard-login:hover {
   color: white;
-  background: #9acbff26;
+  background: #245579;
   border-color: #b2dfff75;
 }
 .public-results .history-card, .public-results-error {
   --card-spacing: clamp(14px, 3vw, 23px);
   border: 1px solid #bfdcfc4a;
   border-radius: 1.12rem;
-  background: linear-gradient(145deg, #1e3d59b3, #0b1e35cd);
-  backdrop-filter: blur(20px) saturate(132%);
-  box-shadow: inset 0 1px 0 #f1f9ff26, 0 23px 64px #010b1970;
+  background: #142f4de8;
 }
 .public-results-error { padding:18px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
 .public-results .history-card [data-slot="card-title"] { color: #eef7ff; }
 .public-results .search input { background: #06192d8c; }
 .public-results .search input::placeholder { color: #abbfd6; }
+.public-results .public-schedule-control { color: #eef8ff; background: #173b5b; border: 1px solid #88a9c9; }
+.public-results .public-schedule-control:hover { background: #245579; color: white; }
+.public-results .public-dashboard-login:focus-visible { outline: 2px solid #a8d8fb; outline-offset: 3px; }
 .public-results [data-slot="table-container"] {
   border: 1px solid var(--border);
   border-radius: .65rem;
@@ -804,6 +803,7 @@
   .public-results-header { flex-wrap:wrap; }
   .public-header-actions { width:100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
   .public-header-actions > button:first-child { grid-column:1 / -1; }
+  .public-header-actions.public-management-actions > button:first-child { grid-column:auto; }
   .public-header-actions .public-dashboard-login { width:100%; padding-inline:8px; font-size:12px; }
   .trainer-access-actions { flex-direction:column; align-items:flex-start; gap:4px; }
   .trainer-reset { min-height:44px; }
@@ -854,4 +854,7 @@
   .public-pagination { justify-content: center; border-top: 1px solid var(--border); padding-top: 10px; }
   .public-pagination-actions { width: 100%; }
   .public-pagination button { width: 36px; height: 36px; }
+}
+@media(max-width:650px) {
+ .public-results .history-actions .public-report-control, .public-pagination button { min-width:44px; min-height:44px; }
 }
