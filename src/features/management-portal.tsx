@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import './management-portal.css'
 import { EvaluationHistory } from './booking-evaluation'
+import { HistoricalMucResults } from './historical-muc-results'
 import { GroupSchedule } from './group-schedule'
 import { ManagementLearning } from './management-learning'
 import { ManagementActivities } from './management-activities'
@@ -198,7 +199,7 @@ function Activation({ client, onActivated }: { client: SupabaseClient; onActivat
   </form>
 }
 
-const workspacePages=['home','accounts','tracking','tasks','schedule','evaluations','activities','recap'] as const
+const workspacePages=['home','accounts','tracking','tasks','schedule','evaluations','historical','activities','recap'] as const
 type WorkspacePage=typeof workspacePages[number]
 function readWorkspacePage():WorkspacePage {
  const value=window.location.hash.slice(1)
@@ -221,7 +222,7 @@ function Workspace({ client, identity, signOut, error }: { client: SupabaseClien
   const canViewTasks = identity.role === 'coordinator' || identity.menus.includes('monthly-task')
   const canEvaluate = identity.role === 'coordinator' || identity.menus.includes('my-evaluations')
   const canRecap = identity.role === 'coordinator' || identity.menus.includes('activity-recap')
-  const visiblePage = page==='accounts'&&identity.role!=='coordinator' || page === 'evaluations' && !canEvaluate || (page === 'schedule' || page==='activities') && !canSchedule || page==='recap'&&!canRecap || page === 'tracking' && !canTrack || page === 'tasks' && !canViewTasks ? 'home' : page
+  const visiblePage = page==='accounts'&&identity.role!=='coordinator' || page==='historical'&&identity.role!=='coordinator' || page === 'evaluations' && !canEvaluate || (page === 'schedule' || page==='activities') && !canSchedule || page==='recap'&&!canRecap || page === 'tracking' && !canTrack || page === 'tasks' && !canViewTasks ? 'home' : page
   const navigation = [
     { id: 'home', label: 'Home', icon: Home, visible: true },
     { id: 'tracking', label: identity.role === 'coordinator' ? 'Learning' : 'Module Tracking', icon: BookOpen, visible: canTrack },
@@ -229,6 +230,7 @@ function Workspace({ client, identity, signOut, error }: { client: SupabaseClien
     { id: 'schedule', label: 'MUC Schedule', icon: CalendarDays, visible: canSchedule },
     { id: 'activities', label: 'Training & Self Learning', icon: GraduationCap, visible: canSchedule },
     { id: 'evaluations', label: identity.role === 'coordinator' ? 'Evaluation History' : 'My Evaluations', icon: ClipboardCheck, visible: canEvaluate },
+    { id: 'historical', label: 'Historical MUC Results', icon: ClipboardCheck, visible: identity.role === 'coordinator' },
     { id: 'recap', label: 'Activity Recap', icon: Clock3, visible: canRecap },
     { id: 'accounts', label: 'Administration', icon: Settings2, visible: identity.role === 'coordinator' },
   ] as const
@@ -246,6 +248,7 @@ function Workspace({ client, identity, signOut, error }: { client: SupabaseClien
     schedule:identity.role==='coordinator'?'Open available slots, book for a teacher or manage their requests. After check-in, open the evaluation. Evaluation Only records a score without attendance credit. All times use Western Indonesian Time (WIB).':'Choose a ready lesson group, available time and session mode. Review all lesson plans before your Mock-Up Class (MUC). Times are shown in Western Indonesian Time (WIB).',
     activities:'Choose an activity, date, time and lessons. Self Learning requires check-in photo, location and lesson evidence. Training requests require Coordinator approval.',
     evaluations:'Review saved scores and recommendations. A score of 60 or more qualifies the assessed lesson group.',
+    historical:'Review previous MUC reports and open a print-ready preview for export.',
     recap:'Choose a month to review recorded attendance and verified minutes. Request or review corrections before the period is finalized.',
     accounts:'Generate an activation code for an unlinked teacher and share it privately. Use Manage to change menu access or account status.'
   }
@@ -272,7 +275,7 @@ function Workspace({ client, identity, signOut, error }: { client: SupabaseClien
         <div className="management-topbar-actions"><Button variant="ghost" className="min-h-11 min-w-11" aria-label="Find a workspace page (Ctrl+K)" onClick={()=>{setQuickSearch('');setQuickOpen(true)}}><Search/><span className="hidden sm:inline">Search</span><kbd className="hidden lg:inline text-xs text-muted-foreground">Ctrl K</kbd></Button><Button variant="ghost" size="icon" className="min-h-11 min-w-11" aria-label="Help for this page" onClick={()=>{setHelpQuery('');setHelpOpen(true)}}><CircleHelp/></Button><ManagementNotifications client={client}/><a className="management-link" href="/" aria-label="MUC Result"><span className="management-public-label">MUC Result</span> <ArrowUpRight size={15} aria-hidden="true" /></a></div>
       </header>
       {error && <p role="alert">{error}</p>}
-      {visiblePage === 'recap' ? <ManagementRecap client={client} coordinator={identity.role==='coordinator'}/> : visiblePage === 'activities' ? <ManagementActivities client={client} coordinator={identity.role==='coordinator'} onTasks={()=>setPage('tasks')}/> : visiblePage === 'evaluations'
+      {visiblePage === 'recap' ? <ManagementRecap client={client} coordinator={identity.role==='coordinator'}/> : visiblePage === 'historical' && identity.role==='coordinator' ? <HistoricalMucResults client={client}/> : visiblePage === 'activities' ? <ManagementActivities client={client} coordinator={identity.role==='coordinator'} onTasks={()=>setPage('tasks')}/> : visiblePage === 'evaluations'
         ? <EvaluationHistory client={client} coordinator={identity.role === 'coordinator'} book={canSchedule && identity.role === 'teacher' ? value => { setGroup(value); setPage('schedule') } : undefined} />
         : visiblePage === 'schedule'
         ? <GroupSchedule client={client} name={identity.name} coordinator={identity.role === 'coordinator'} initialGroup={group} onTasks={canViewTasks ? () => setPage('tasks') : undefined} />

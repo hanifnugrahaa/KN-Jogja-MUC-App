@@ -48,7 +48,7 @@ test('Gemini endpoint validates notes and returns a mocked professional rewrite'
   const mock = t.mock.method(globalThis, 'fetch', async (url, options) => {
     assert.match(url, /gemini-3\.1-flash-lite:generateContent$/)
     assert.equal(options.headers['x-goog-api-key'], 'test-key')
-    assert.equal(JSON.parse(options.body).contents[0].parts[0].text, 'opening bagus')
+    assert.match(JSON.parse(options.body).contents[0].parts[0].text, /Supervisor notes:\nopening bagus$/)
     return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'Pembukaan disampaikan dengan baik.' }] } }] })
   })
   for (const [key, notes, status, parsed] of [['test-key', ' ', 400], ['', 'opening bagus', 503], ['test-key', 'opening bagus', 200], ['test-key', 'opening bagus', 200, true]]) {
@@ -63,7 +63,7 @@ test('Gemini endpoint validates notes and returns a mocked professional rewrite'
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
     try {
       const response = await realFetch('http://127.0.0.1:' + server.address().port, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes, teacherName: 'Ms Karin' }),
       })
       assert.equal(response.status, status)
       if (status === 200) assert.deepEqual(await response.json(), { notes: 'Pembukaan disampaikan dengan baik.' })

@@ -35,11 +35,12 @@ function pageItems(page: number, pages: number): (number | 'start' | 'end')[] {
   return [1, 'start', page, 'end', pages]
 }
 
-export function EvaluationHistory({ records, onEdit, onDuplicate, onPreview, onDelete, onNew, onShare, publication, publicControls, publishable }: {
+export function EvaluationHistory({ records, onEdit, onDuplicate, onPreview, onDelete, onNew, onShare, publication, publicControls, publishable, title }: {
   records: SavedEvaluation[]; onEdit?: (row: SavedEvaluation) => void; onDuplicate?: (row: SavedEvaluation) => void
   onPreview: (row: SavedEvaluation) => void; onDelete?: (row: SavedEvaluation) => void; onNew?: () => void; onShare?: (row: SavedEvaluation) => void; publicControls?: PublicControls
   publication?: { publishedAt: ReadonlyMap<string, string | null>; complete: boolean }
   publishable?: ReadonlySet<string>
+  title?: string
 }) {
   const [localQuery, setLocalQuery] = useState('')
   const query = publicControls?.query ?? localQuery
@@ -52,7 +53,7 @@ export function EvaluationHistory({ records, onEdit, onDuplicate, onPreview, onD
   return (
     <Card className="workspace-card history-card">
       <CardHeader className="history-tools">
-        <CardTitle>{publicControls ? 'Published Evaluations' : 'Saved Evaluations'}</CardTitle>
+          <CardTitle>{title ?? (publicControls ? 'Published Evaluations' : 'Saved Evaluations')}</CardTitle>
         <div className={publicControls ? 'public-results-tools' : undefined}>
           <div className="search">
             <Search size={17} />

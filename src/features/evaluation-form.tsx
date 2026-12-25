@@ -65,7 +65,7 @@ export function EvaluationForm({ locked, polishClient, form, result, notes }: Pr
       const response = await fetch('/api/polish-notes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
-        body: JSON.stringify({ notes }),
+        body: JSON.stringify({ notes, teacherName: form.getValues('candidate') }),
         signal: AbortSignal.timeout(35_000),
       })
       const result = await response.json()
@@ -171,7 +171,7 @@ export function EvaluationForm({ locked, polishClient, form, result, notes }: Pr
           <div className="evaluation-notes-tools">
             {(!locked || polishClient) && <Dialog open={polished !== null} onOpenChange={(open) => { if (!open) setPolished(null) }}>
                 <Button type="button" variant="outline" aria-busy={polishing} disabled={polishing || !notes.trim()} onClick={() => void requestPolish()}>
-                  {polishing ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <span aria-hidden="true" className="rounded border border-primary/30 bg-accent px-1 text-xs font-semibold text-primary">AI</span>} {polishing ? 'Polishing…' : 'Polish Notes'}
+                  {polishing ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <GeminiMark />} {polishing ? 'Polishing…' : 'Polish Notes'}
                 </Button>
               <DialogContent>
                 <DialogHeader>
@@ -199,4 +199,11 @@ export function EvaluationForm({ locked, polishClient, form, result, notes }: Pr
       </Card>
     </div>
   )
+}
+
+function GeminiMark() {
+  return <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none">
+    <path d="M12 1.8c1.1 5.1 3.1 7.1 10.2 10.2C15.1 15.1 13.1 17.1 12 22.2 10.9 17.1 8.9 15.1 1.8 12 8.9 8.9 10.9 6.9 12 1.8Z" fill="url(#gemini-mark-gradient)"/>
+    <defs><linearGradient id="gemini-mark-gradient" x1="2" y1="22" x2="22" y2="2" gradientUnits="userSpaceOnUse"><stop stopColor="#4285F4"/><stop offset=".5" stopColor="#9B72CB"/><stop offset="1" stopColor="#D96570"/></linearGradient></defs>
+  </svg>
 }
