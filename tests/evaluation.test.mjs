@@ -49,6 +49,9 @@ test('Gemini endpoint validates notes and returns a mocked professional rewrite'
     assert.match(url, /gemini-3\.1-flash-lite:generateContent$/)
     assert.equal(options.headers['x-goog-api-key'], 'test-key')
     assert.match(JSON.parse(options.body).contents[0].parts[0].text, /Supervisor notes:\nopening bagus$/)
+    assert.match(JSON.parse(options.body).contents[0].parts[0].text, /Teacher name: Ms Karin/)
+    assert.match(JSON.parse(options.body).systemInstruction.parts[0].text, /Use “aku”/)
+    assert.match(JSON.parse(options.body).systemInstruction.parts[0].text, /one short, encouraging sentence/)
     return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'Pembukaan disampaikan dengan baik.' }] } }] })
   })
   for (const [key, notes, status, parsed] of [['test-key', ' ', 400], ['', 'opening bagus', 503], ['test-key', 'opening bagus', 200], ['test-key', 'opening bagus', 200, true]]) {
