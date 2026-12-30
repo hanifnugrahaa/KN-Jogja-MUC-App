@@ -1,7 +1,7 @@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { toast } from 'sonner'
 import { CalendarDays, ChevronDown, Info, LoaderCircle } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Controller } from 'react-hook-form'
 import type { UseFormReturn } from 'react-hook-form'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -20,7 +20,8 @@ import { supabase } from '@/lib/supabase'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import './evaluation.css'
 
-type Props = { detailsMode?: 'booking' | 'correction'; polishClient?: SupabaseClient; form: UseFormReturn<Evaluation>; result: ReturnType<typeof assess>; notes: string }
+export type ReportGroup = { module: string; group_code: string; lessons: string[] }
+type Props = { detailsMode?: 'booking' | 'correction'; groups?: ReportGroup[]; polishClient?: SupabaseClient; form: UseFormReturn<Evaluation>; result: ReturnType<typeof assess>; notes: string }
 
 const calendarEnd = new Date(new Date().getFullYear() + 10, 11)
 const placeholders = { candidate: 'Teacher name', topic: 'Module name', lesson: 'e.g. L1-L4', evaluator: 'e.g. Mr Hanif', branch: 'e.g. Yogyakarta' }
@@ -52,50 +53,33 @@ function DateField({ value, onChange, onBlur, invalid }: {
   )
 }
 
-function ReportModule({ client, value, onChange, invalid }: {
-  client: SupabaseClient; value: string; onChange: (name: string) => void; invalid: boolean
+function ReportModule({ groups, value, onChange }: {
+  groups: ReportGroup[]; value: string; onChange: (name: string) => void
 }) {
   const [open, setOpen] = useState(false)
-  const [modules, setModules] = useState<string[] | null>()
   const [search, setSearch] = useState('')
-  useEffect(() => {
-    if (!open || modules !== undefined) return
-    let active = true
-    void client.rpc('muc_management_evaluation_groups').then(({ data, error }) => {
-      if (!active) return
-      if (error || !Array.isArray(data)) setModules(null)
-      else setModules([...new Set<string>(data.map(row => row.module))])
-    })
-    return () => { active = false }
-  }, [client, open, modules])
-
-  const matches = modules?.filter(name => name.toLowerCase().includes(search.trim().toLowerCase()))
-  return <div className="flex min-w-0">
-    <Input id="field-topic" value={value} onChange={event => onChange(event.target.value)} maxLength={120}
-      aria-required="true" aria-invalid={invalid} aria-describedby={invalid ? 'error-topic' : undefined}
-      placeholder="Module name" className="min-w-0 rounded-r-none" />
-    <Popover open={open} onOpenChange={next => {
-      setOpen(next)
-      if (!next) { setSearch(''); if (modules === null) setModules(undefined) }
-    }}>
+  const modules = [...new Set(groups.map(row => row.module))]
+  const matches = modules.filter(name => name.toLowerCase().includes(search.trim().toLowerCase()))
+  return <Popover open={open} onOpenChange={next => { setOpen(next); if (!next) setSearch('') }}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" aria-label="Choose module" className="h-auto rounded-l-none border-l-0"><ChevronDown /></Button>
+        <Button id="field-topic" type="button" variant="outline" className="detail-trigger min-w-0 justify-between">
+          <span className="truncate">{value || 'Choose module'}</span><ChevronDown />
+        </Button>
       </PopoverTrigger>
       <PopoverContent align="end" aria-label="Choose module" className="w-80 max-w-[calc(100vw-2rem)]">
         <Input type="search" aria-label="Search modules" placeholder="Search modules" value={search} onChange={event => setSearch(event.target.value)} />
-        {modules === undefined ? <p role="status">Loading modules…</p> : modules === null ? <p role="alert">Could not load modules. Type the name in the report or reopen this list to retry.</p> :
           <div className="max-h-60 overflow-y-auto">
-            {matches?.map(name => <Button key={name} type="button" variant="ghost" className="w-full justify-start h-auto whitespace-normal text-left"
+            {matches.map(name => <Button key={name} type="button" variant="ghost" className="w-full justify-start h-auto whitespace-normal text-left"
               aria-pressed={name === value} onClick={() => { onChange(name); setOpen(false); setSearch('') }}>{name}</Button>)}
-            {!matches?.length && <p role="status">No matching modules. You can type the name in the report.</p>}
-          </div>}
+            {!matches.length && <p role="status">No matching modules.</p>}
+          </div>
       </PopoverContent>
     </Popover>
-  </div>
 }
 
-export function EvaluationForm({ detailsMode, polishClient, form, result, notes }: Props) {
+export function EvaluationForm({ detailsMode, groups, polishClient, form, result, notes }: Props) {
   const { control, register, formState: { errors } } = form
+  const topic = form.watch('topic')
   const [polished, setPolished] = useState<string | null>(null)
   const [polishing, setPolishing] = useState(false)
 
@@ -137,10 +121,23 @@ export function EvaluationForm({ detailsMode, polishClient, form, result, notes 
         <CardContent className="details-grid">
           {detailFields.map(([name, label]) => (
             <div className="field" key={name} data-field={name}>
-              <Label htmlFor={'field-' + name}>{label} {name !== 'lesson' && <span className="required" aria-hidden="true">*</span>}</Label>
-              {name === 'topic' && detailsMode && polishClient ? (
+              <Label htmlFor={'field-' + name}>{label} {(name !== 'lesson' || !!groups) && <span className="required" aria-hidden="true">*</span>}</Label>
+              {name === 'topic' && groups ? (
                 <Controller name="topic" control={control} render={({ field }) => (
-                  <ReportModule client={polishClient} value={field.value} onChange={field.onChange} invalid={!!errors.topic} />
+                  <ReportModule groups={groups} value={field.value} onChange={value => {
+                    if (value === field.value) return
+                    field.onChange(value)
+                    const options = groups.filter(g => g.module === value)
+                    form.setValue('lesson', options.length === 1 ? options[0].group_code : '')
+                  }} />
+                )} />
+              ) : name === 'lesson' && groups ? (
+                <Controller name="lesson" control={control} render={({ field }) => (
+                  <select id="field-lesson" className="management-select" required {...field} value={field.value ?? ''}>
+                    <option value="">Choose a lesson group</option>
+                    {groups.filter(g => g.module === topic).map(g =>
+                      <option key={g.group_code} value={g.group_code}>{g.group_code}</option>)}
+                  </select>
                 )} />
               ) : detailsMode === 'booking' ? <Input id={'field-' + name} readOnly value={form.getValues(name) ?? ''} /> : detailsMode !== 'correction' && (name === 'candidate' || name === 'topic') ? (
                 <Controller name={name} control={control} render={({ field }) => (

@@ -243,8 +243,8 @@ begin
   perform public.muc_evaluate(bid,'checkin');
   report:=public.muc_evaluate(bid);
   if report->'choices'<>'["Day 1","Day 2"]' or report->'details'->>'lesson'<>'Day 1-2' then raise exception 'Wrong HC group'; end if;
-  perform public.muc_evaluate(bid,'draft',0,'Day 1',marks,'private','Learning Test HC Updated');
-  if public.muc_evaluate(bid)->'details'->>'topic' is distinct from 'Learning Test HC Updated' then raise exception 'Draft module lost'; end if;
+  perform public.muc_evaluate(bid,'draft',0,'Day 1',marks,'private','Learning Test HC');
+  if public.muc_evaluate(bid)->'details'->>'topic' is distinct from 'Learning Test HC' then raise exception 'Draft module lost'; end if;
   perform set_config('request.jwt.claims','{"sub":"10000000-0000-4000-8000-000000000102","session_id":"20000000-0000-4000-8000-000000000102","email":"teacher-a-management@example.com","amr":[{"method":"oauth"}]}',true);
   if jsonb_array_length(public.muc_evaluation_history())<>i-1 then raise exception 'Draft exposed'; end if;
   begin
@@ -338,7 +338,7 @@ begin
  if not exists(select from muc_management.evaluation_revisions where booking_id=b and previous_score=60 and next_score=59) then raise exception 'Correction audit missing'; end if;
  declare
   original jsonb:=public.muc_management_correction_details(b)->'details';
-  fields jsonb:='{"candidate":"Ms Test","topic":"Programming","lesson":"L1-L4","evaluator":"Test Supervisor","date":"2026-11-27","branch":"Test Center"}';
+  fields jsonb:='{"candidate":"Ms Test","topic":"Learning Test HC","lesson":"Day 1-2","evaluator":"Test Supervisor","date":"2026-11-27","branch":"Test Center"}';
   corrected jsonb;
  begin
   begin
@@ -431,11 +431,41 @@ declare t uuid:='30000000-0000-4000-8000-000000000102'; v uuid; b uuid; report j
 begin
  select id into v from muc_management.curriculum_versions where module_id='40000000-0000-4000-8000-000000000102';
  b:=public.muc_management_new_evaluation(t,v,'Day 1-2','Offline','Evaluation Only','Historical competency assessment');
- perform public.muc_evaluate(b,'draft',0,topic=>'Updated module');
- if public.muc_evaluate(b)->'details'->>'topic' is distinct from 'Updated module' then raise exception 'Evaluation Only module lost'; end if;
- report:=public.muc_evaluate(b,'save',1,'Day 2','{"preparation":3,"opening":3,"technical":3,"delivery":3,"communication":3,"interaction":3,"management":3,"closing":3}','Pass');
- if (select details->>'topic' from muc_management.evaluations where booking_id=b) is distinct from 'Updated module' then raise exception 'Final module lost'; end if;
- if report->>'score'<>'60' or (select count(*) from muc_management.unit_qualifications q join muc_management.learning_units u on u.id=q.unit_id where q.teacher_id=t and u.version_id=v)<>2 then raise exception 'Evaluation only did not qualify group'; end if;
+ begin
+  perform public.muc_evaluate(b,'draft',0,'Day 1',topic=>'Learning Test Regular',lesson_group=>'L5-L8');
+  raise exception 'Wrong assessed lesson accepted';
+ exception when raise_exception then
+  if sqlerrm<>'Invalid lesson or notes.' then raise; end if;
+ end;
+ perform public.muc_evaluate(b,'draft',0,'L6',topic=>'Learning Test Regular',lesson_group=>'L5-L8');
+ if public.muc_evaluate(b)->'details'->>'topic' is distinct from 'Learning Test Regular' then raise exception 'Evaluation Only module lost'; end if;
+ report:=public.muc_evaluate(b,'save',1,'L6','{"preparation":3,"opening":3,"technical":3,"delivery":3,"communication":3,"interaction":3,"management":3,"closing":3}','Pass');
+ if (select details->>'topic' from muc_management.evaluations where booking_id=b) is distinct from 'Learning Test Regular' then raise exception 'Final module lost'; end if;
+ if report->>'score'<>'60' or (select count(*) from muc_management.unit_qualifications where source_evaluation=b)<>4 then raise exception 'Evaluation did not qualify the new group'; end if;
+ perform public.muc_management_correct_evaluation(b,2,'Day 2',(public.muc_management_correction_details(b)->'details'->'ratings'),'Pass','Move to HC',
+  ((public.muc_management_correction_details(b)->'details') - array['ratings','notes','mode','assessed','override']) || '{"topic":"Learning Test HC","lesson":"Day 1-2"}');
+ if (select count(*) from muc_management.unit_qualifications where source_evaluation=b)<>2
+  or not exists(select from muc_management.muc_bookings where id=b and version_id=v and group_code='Day 1-2')
+  or exists(select from muc_management.unit_qualifications q join muc_management.learning_units u on u.id=q.unit_id where q.source_evaluation=b and u.version_id<>v)
+ then raise exception 'Pass transfer failed';end if;
+ declare
+  snapshot jsonb:=public.muc_management_correction_details(b)->'details';
+  labels jsonb:=snapshot - array['ratings','notes','mode','assessed','override','version_id'];
+ begin
+  begin
+   perform public.muc_management_correct_evaluation(b,3,'L9',snapshot->'ratings','Pass','Invalid lesson',
+    labels||'{"topic":"Learning Test Regular","lesson":"L5-L8"}');
+   raise exception 'Invalid correction accepted';
+  exception when raise_exception then
+   if sqlerrm<>'Invalid assessed lesson.' then raise; end if;
+  end;
+  if (select count(*) from muc_management.unit_qualifications where source_evaluation=b)<>2 then raise exception 'Rejected move lost qualifications'; end if;
+  perform public.muc_management_correct_evaluation(b,3,'L2',(snapshot->'ratings')||'{"closing":2}','Retake','Move to regular',
+   labels||'{"topic":"Learning Test Regular","lesson":"L1-L4"}');
+  if exists(select from muc_management.unit_qualifications where source_evaluation=b)
+   or not exists(select from jsonb_array_elements(public.muc_evaluation_history()) item where item->>'id'=b::text and item->>'group_code'='L1-L4' and item->>'score'='59')
+  then raise exception 'Retake transfer failed'; end if;
+ end;
  if exists(select from muc_management.attendance_credits where id=b) or exists(select from muc_management.calendar_changes where booking=b) then raise exception 'Administrative evaluation created attendance or calendar'; end if;
 end $$;
 do $$

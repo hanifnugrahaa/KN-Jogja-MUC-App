@@ -21,7 +21,7 @@ import { EvaluationForm } from './evaluation-form'
 import { Summary } from './summary'
 
 const detailsSchema = draftSchema.extend({ assessed: z.string(), mode: z.string(), override: z.literal('automatic') })
-const draft = z.object({ details: detailsSchema, revision: z.number(), choices: z.array(z.string()), checked_out: z.boolean() })
+const draft = z.object({ details: detailsSchema, revision: z.number(), choices: z.array(z.string()), groups: z.array(z.object({ module: z.string(), group_code: z.string(), lessons: z.array(z.string()) })), checked_out: z.boolean() })
 const history = z.array(z.object({ id: z.uuid(), version: z.uuid(), group_code: z.string().optional(), details: detailsSchema, score: z.number(), publication_id: z.uuid().nullable().optional(), published_at: z.string().nullable().optional(), include_notes: z.boolean().optional(), recommendation: z.string().nullable().optional(), can_retake: z.boolean() }))
 type EditorProps = { client: SupabaseClient; id: string; back: (message: string) => void }
 
@@ -40,32 +40,51 @@ export function BookingEvaluation(props: EditorProps) {
   return <Editor {...props} initial={loaded} />
 }
 
+function useAssessedLesson(initial: z.infer<typeof draft>['details'], groups: z.infer<typeof draft>['groups'], topic: string, group?: string) {
+  const choices = groups.find(g => g.module === topic && g.group_code === group)?.lessons ?? []
+  const [selection, setSelection] = useState({ topic: initial.topic, lesson: initial.lesson, assessed: initial.assessed })
+  const lesson = selection.topic === topic && selection.lesson === group && choices.includes(selection.assessed) ? selection.assessed : ''
+  function setLesson(assessed: string, module = topic, lessonGroup = group) { setSelection({ topic: module, lesson: lessonGroup, assessed }) }
+  const field = <label className="grid gap-1 text-sm font-medium">Assessed Lesson
+    <select className="management-select" disabled={!choices.length} value={lesson} onChange={event => setLesson(event.target.value)}>
+      <option value="">{choices.length ? 'Choose a lesson' : 'Select a lesson group first'}</option>
+      {choices.map(code => <option key={code}>{code}</option>)}
+    </select>
+  </label>
+  return { lesson, setLesson, field, validGroup: choices.length > 0 }
+}
+
+function rpcFields(payload: string) {
+  const { lesson, ...fields } = JSON.parse(payload)
+  return { ...fields, lesson_group: lesson }
+}
+
 function Editor({ client, id, back, initial }: EditorProps & { initial: z.infer<typeof draft> }) {
   const [local,setLocal]=useWorkspaceDraft<{revision:number;payload:string}|null>('evaluation.'+id,null)
-  const serverPayload=JSON.stringify({assessed:initial.details.assessed,topic:initial.details.topic,notes:initial.details.notes,ratings:initial.details.ratings})
+  const serverPayload = JSON.stringify({ assessed: initial.details.assessed, topic: initial.details.topic, lesson: initial.details.lesson, notes: initial.details.notes, ratings: initial.details.ratings })
   const localDetails=(()=>{try{return local?detailsSchema.safeParse({...initial.details,...JSON.parse(local.payload)}).data:undefined}catch{return undefined}})()
   const recover=!!localDetails&&local?.revision===initial.revision
   const [conflict,setConflict]=useState(!!localDetails&&!recover&&local?.payload!==serverPayload)
   const form = useForm<Parameters<typeof assess>[0]>({ defaultValues: recover?localDetails:initial.details })
-  const [ratings, notes, topic] = useWatch({ control: form.control, name: ['ratings', 'notes', 'topic'] })
-  const values = { ...initial.details, ratings, notes, topic }
+  const [ratings, notes, topic, group] = useWatch({ control: form.control, name: ['ratings', 'notes', 'topic', 'lesson'] })
+  const values = { ...initial.details, ratings, notes, topic, lesson: group }
   const result = assess(values, defaultThresholds)
-  const [lesson, setLesson] = useState(recover?localDetails!.assessed:initial.details.assessed)
+  const { lesson, setLesson, field, validGroup } = useAssessedLesson(recover ? localDetails! : initial.details, initial.groups, topic, group)
   const [revision, setRevision] = useState(initial.revision)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const payload = JSON.stringify({ assessed: lesson, topic: topic.trim(), notes: values.notes, ratings: values.ratings })
+  const payload = JSON.stringify({ assessed: lesson, topic, lesson: group, notes: values.notes, ratings: values.ratings })
   const [saved, setSaved] = useState(serverPayload)
   const dirty = saved !== payload
 
   useLayoutEffect(()=>{if(!conflict)setLocal(dirty?{revision,payload}:null)},[dirty,revision,payload,conflict,setLocal])
 
   useEffect(() => {
-    if (!dirty || busy || error || conflict || !topic.trim()) return
+    if (!dirty || busy || error || conflict || !validGroup) return
     const timer = window.setTimeout(async () => {
       setBusy(true)
       const { data, error } = await client.rpc('muc_evaluate', {
-        target: id, operation: 'draft', expected_revision: revision, ...JSON.parse(payload),
+        target: id, operation: 'draft', expected_revision: revision, ...rpcFields(payload),
       })
       if (error || !data) setError(managementError(error,'Draft not saved. Retry or reopen the latest version if another tab changed it.'))
       else {
@@ -75,7 +94,7 @@ function Editor({ client, id, back, initial }: EditorProps & { initial: z.infer<
       setBusy(false)
     }, 350)
     return () => clearTimeout(timer)
-  }, [client, id, payload, dirty, revision, busy, error, conflict, topic])
+  }, [client, id, payload, dirty, revision, busy, error, conflict, validGroup])
 
   useEffect(() => {
     if (!dirty && !busy) return
@@ -87,7 +106,7 @@ function Editor({ client, id, back, initial }: EditorProps & { initial: z.infer<
   async function save(operation: 'save' | 'finish') {
     setBusy(true)
     const { data, error } = await client.rpc('muc_evaluate', {
-      target: id, operation, expected_revision: revision, ...JSON.parse(payload),
+      target: id, operation, expected_revision: revision, ...rpcFields(payload),
     })
     if (error || !data) {
       setError(managementError(error,'Could not confirm the result. Check submissions and evaluation history before retrying.'))
@@ -98,27 +117,20 @@ function Editor({ client, id, back, initial }: EditorProps & { initial: z.infer<
     back(values.lesson + ' · ' + data.score + '/100 · ' + (data.score >= 60 ? 'Pass' : 'Retake MUC') +
       (operation === 'save' && !initial.checked_out ? ' · Check out when the session ends.' : ''))
   }
-  const disabled = !topic.trim() || !lesson || result.assessed !== rubric.length || busy || dirty || conflict
+  const disabled = !validGroup || !lesson || result.assessed !== rubric.length || busy || dirty || conflict
   return <TooltipProvider><section className="evaluation-workspace min-w-0 space-y-4">
-    <Button variant="outline" disabled={busy || (dirty && !error && !!topic.trim())} onClick={() => back('')}>Back to schedule</Button>
+    <Button variant="outline" disabled={busy || (dirty && !error && validGroup)} onClick={() => back('')}>Back to schedule</Button>
     <h1>MUC Evaluation</h1>
-    <p>Booking: {initial.details.topic} · {initial.details.lesson} · {initial.details.mode}</p>
-    <p className="text-sm text-muted-foreground">The module on the report can be edited. Qualifications follow the booked module.</p>
-    <div className="flex flex-wrap items-end gap-3">
-      <label className="grid gap-1 text-sm font-medium">Assessed Lesson
-        <select className="rounded-md border bg-background p-2" value={lesson} onChange={e => setLesson(e.target.value)}>
-          <option value="">Choose a lesson</option>{initial.choices.map(c => <option key={c}>{c}</option>)}
-        </select>
-      </label>
-    </div>
+    <p className="text-sm text-muted-foreground">A passing score qualifies the selected module and lesson group.</p>
+    {field}
     <div className="evaluation-layout">
-      <EvaluationForm detailsMode="booking" polishClient={client} form={form} result={result} notes={values.notes} />
+      <EvaluationForm detailsMode="booking" groups={initial.groups} polishClient={client} form={form} result={result} notes={values.notes} />
       <Summary result={result} notes={values.notes} override="automatic" />
     </div>
-    {conflict&&localDetails&&<div role="alert" className="management-learning-error">The server evaluation changed while this device had a draft. Review before restoring your local ratings and notes.<div className="flex flex-wrap gap-2 mt-2"><Button variant="outline" onClick={()=>{setLocal(null);setConflict(false)}}>Keep latest version</Button><Button onClick={()=>{form.reset(localDetails);setLesson(localDetails.assessed);setConflict(false)}}>Restore local draft</Button></div></div>}
+    {conflict&&localDetails&&<div role="alert" className="management-learning-error">The server evaluation changed while this device had a draft. Review before restoring your local ratings and notes.<div className="flex flex-wrap gap-2 mt-2"><Button variant="outline" onClick={()=>{setLocal(null);setConflict(false)}}>Keep latest version</Button><Button onClick={()=>{form.reset(localDetails);setLesson(localDetails.assessed,localDetails.topic,localDetails.lesson);setConflict(false)}}>Restore local draft</Button></div></div>}
     {error && <p role="alert" className="management-learning-error">{error} <Button variant="outline" onClick={() => setError('')}>Retry</Button></p>}
     <div className="flex flex-wrap items-center gap-3 border-t py-4">
-      <span role="status" className="mr-auto text-sm">{error ? '' : !topic.trim() ? 'Enter a module to save.' : dirty ? 'Saving draft…' : revision ? 'Draft saved' : 'Private draft'}</span>
+      <span role="status" className="mr-auto text-sm">{error ? '' : !validGroup ? 'Choose a module and lesson group to save.' : dirty ? 'Saving draft…' : revision ? 'Draft saved' : 'Private draft'}</span>
       {!lesson && <span className="text-sm">Select the assessed lesson above.</span>}
       <Button disabled={disabled} variant={initial.checked_out ? 'default' : 'outline'} onClick={() => void save('save')}>{initial.checked_out ? 'Save Evaluation' : 'Save Evaluation Only'}</Button>
       {!initial.checked_out && <Button disabled={disabled} onClick={() => void save('finish')}>Save &amp; Check Out</Button>}
@@ -198,8 +210,9 @@ function CorrectionForm({client,id,initial,back}:{client:SupabaseClient;id:strin
     defaultValues: initial.details,
     resolver: zodResolver(evaluationSchema),
   })
-  const [ratings, notes] = useWatch({ control: form.control, name: ['ratings', 'notes'] })
-  const [lesson,setLesson]=useState(initial.details.assessed)
+  const [ratings, notes, topic, group] = useWatch({ control: form.control, name: ['ratings', 'notes', 'topic', 'lesson'] })
+  const { lesson, field } = useAssessedLesson(initial.details, initial.groups, topic, group)
+  const moved = topic !== initial.details.topic || group !== initial.details.lesson
   const [reason,setReason]=useState('')
   const busy = form.formState.isSubmitting
   const result = assess({ ...initial.details, ratings, notes }, defaultThresholds)
@@ -217,11 +230,15 @@ function CorrectionForm({client,id,initial,back}:{client:SupabaseClient;id:strin
     back()
   })
   return <TooltipProvider><section className="space-y-4 min-w-0"><Button variant="outline" disabled={busy} onClick={back}>Back to history</Button><h1>Correct evaluation</h1>
-    <label className="grid gap-1">Assessed Lesson<select className="management-select" value={lesson} onChange={e=>setLesson(e.target.value)}>{initial.choices.map(c=><option key={c}>{c}</option>)}</select></label>
-    <p className="text-sm text-muted-foreground">Changes to Candidate Information appear on the report. Attendance and qualifications stay linked to the original booking.</p>
-    <div className="evaluation-layout"><EvaluationForm detailsMode="correction" polishClient={client} form={form} result={result} notes={notes}/><Summary result={result} notes={notes} override="automatic"/></div>
+    {field}
+    {moved && <p role="status" className="text-sm text-muted-foreground">
+      {initial.details.topic} · {initial.details.lesson} → {topic} · {group || 'Choose a lesson group'}.
+      {' '}{result.score >= 60 ? 'Saving moves the pass to the selected group.' : 'The selected group will require a retake.'}
+    </p>}
+    <div className="evaluation-layout"><EvaluationForm detailsMode="correction" groups={initial.groups} polishClient={client} form={form} result={result} notes={notes}/><Summary result={result} notes={notes} override="automatic"/></div>
     <label className="grid gap-1">Reason for correction<Input value={reason} maxLength={1500} onChange={e=>setReason(e.target.value)}/></label>
-    <Button disabled={busy||!reason.trim()||result.assessed!==rubric.length} onClick={()=>void save()}>Save correction</Button>
+    {!lesson && <p role="status" className="text-sm">Select the assessed lesson above to save the correction.</p>}
+    <Button disabled={busy||!lesson||!reason.trim()||result.assessed!==rubric.length} onClick={()=>void save()}>Save correction</Button>
     {!!initial.history.length&&<section><h2>Correction history</h2>{initial.history.map((r,i)=><p key={i}>{formatDate(r.changed_at.slice(0,10))} · {r.previous_score} → {r.next_score} · {r.reason}</p>)}</section>}
   </section></TooltipProvider>
 }

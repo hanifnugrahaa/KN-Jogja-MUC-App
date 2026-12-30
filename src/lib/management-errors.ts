@@ -1,4 +1,7 @@
 const recovery: Record<string,string> = {
+  'Invalid evaluation group.':'Reload and choose a module and lesson group from the current curriculum.',
+  'Conflicting MUC session.':'This group has an active booking or a later evaluation. Review MUC Schedule and Evaluation History.',
+  'Missing target submissions.':'Complete the submissions for the selected module and group before saving this scheduled MUC.',
   'Activity time conflict.':'This time overlaps another activity. Choose a different time or participant.',
   'Attendance overlaps another activity.':'The recorded times overlap another activity. Adjust the check-in or check-out.',
   'Choose unfinished assigned lessons.':'Select unfinished lessons from Monthly Task.',
