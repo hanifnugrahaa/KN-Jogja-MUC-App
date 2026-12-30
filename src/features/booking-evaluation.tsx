@@ -5,6 +5,7 @@ import { useWorkspaceDraft } from '@/lib/workspace-draft'
 import { toast } from 'sonner'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
+import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm, useWatch } from 'react-hook-form'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -15,13 +16,13 @@ import { loadPublishedSignature } from '@/lib/report-signature'
 import type { Report } from '@/lib/report'
 
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { assess, defaultThresholds, draftSchema, formatDate, rubric } from '@/lib/evaluation'
+import { assess, defaultThresholds, draftSchema, evaluationSchema, formatDate, rubric } from '@/lib/evaluation'
 import { EvaluationForm } from './evaluation-form'
 import { Summary } from './summary'
 
 const detailsSchema = draftSchema.extend({ assessed: z.string(), mode: z.string(), override: z.literal('automatic') })
 const draft = z.object({ details: detailsSchema, revision: z.number(), choices: z.array(z.string()), checked_out: z.boolean() })
-const history = z.array(z.object({ id: z.uuid(), version: z.uuid(), details: detailsSchema, score: z.number(), publication_id: z.uuid().nullable().optional(), published_at: z.string().nullable().optional(), include_notes: z.boolean().optional(), recommendation: z.string().nullable().optional(), can_retake: z.boolean() }))
+const history = z.array(z.object({ id: z.uuid(), version: z.uuid(), group_code: z.string().optional(), details: detailsSchema, score: z.number(), publication_id: z.uuid().nullable().optional(), published_at: z.string().nullable().optional(), include_notes: z.boolean().optional(), recommendation: z.string().nullable().optional(), can_retake: z.boolean() }))
 type EditorProps = { client: SupabaseClient; id: string; back: (message: string) => void }
 
 export function BookingEvaluation(props: EditorProps) {
@@ -110,7 +111,7 @@ function Editor({ client, id, back, initial }: EditorProps & { initial: z.infer<
       </label>
     </div>
     <div className="evaluation-layout">
-      <EvaluationForm locked polishClient={client} form={form} result={result} notes={values.notes} />
+      <EvaluationForm detailsMode="locked" polishClient={client} form={form} result={result} notes={values.notes} />
       <Summary result={result} notes={values.notes} override="automatic" />
     </div>
     {conflict&&localDetails&&<div role="alert" className="management-learning-error">The server evaluation changed while this device had a draft. Review before restoring your local ratings and notes.<div className="flex flex-wrap gap-2 mt-2"><Button variant="outline" onClick={()=>{setLocal(null);setConflict(false)}}>Keep latest version</Button><Button onClick={()=>{form.reset(localDetails);setLesson(localDetails.assessed);setConflict(false)}}>Restore local draft</Button></div></div>}
@@ -178,7 +179,7 @@ function ResultCard({client,coordinator,row,book,correct,onPublicationChange}:{c
    <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={()=>void openPreview()}>Preview Report</Button>
    <Button disabled={busy||(!share&&row.score<60)} onClick={()=>void publish()}>{busy?'Saving…':share?'Unpublish':'Publish'}</Button><Button variant="outline" onClick={correct}>Correct evaluation</Button></div>
   </>}
-  {book && row.can_retake && <Button onClick={()=>book(row.version+'/'+row.details.lesson)}>Book Retake</Button>}
+  {book && row.can_retake && <Button onClick={()=>book(row.version+'/'+(row.group_code ?? row.details.lesson))}>Book Retake</Button>}
   <ReportPreview report={preview} onClose={()=>setPreview(null)}/>
  </CardContent></Card>
 }
@@ -192,16 +193,32 @@ function CorrectionEvaluation({client,id,back}:{client:SupabaseClient;id:string;
   return <CorrectionForm client={client} id={id} initial={data} back={back}/>
 }
 function CorrectionForm({client,id,initial,back}:{client:SupabaseClient;id:string;initial:z.infer<typeof correctionSchema>;back:()=>void}) {
-  const form=useForm<Parameters<typeof assess>[0]>({defaultValues:initial.details})
-  const [ratings,notes]=useWatch({control:form.control,name:['ratings','notes']})
+  const form = useForm<Parameters<typeof assess>[0]>({
+    defaultValues: initial.details,
+    resolver: zodResolver(evaluationSchema),
+  })
+  const [ratings, notes] = useWatch({ control: form.control, name: ['ratings', 'notes'] })
   const [lesson,setLesson]=useState(initial.details.assessed)
   const [reason,setReason]=useState('')
-  const [busy,setBusy]=useState(false)
-  const result=assess({...initial.details,ratings,notes},defaultThresholds)
-  async function save(){setBusy(true);const {error}=await client.rpc('muc_management_correct_evaluation',{target:id,expected_revision:initial.revision,assessed:lesson,ratings,notes,reason});setBusy(false);if(error)toast.error(managementError(error,'Could not save the correction. Check all ratings and the assessed lesson. If the evaluation changed, reopen its latest version.'));else{toast.success('Evaluation corrected.');back()}}
-  return <TooltipProvider><section className="space-y-4 min-w-0"><Button variant="outline" onClick={back}>Back to history</Button><h1>Correct evaluation</h1>
+  const busy = form.formState.isSubmitting
+  const result = assess({ ...initial.details, ratings, notes }, defaultThresholds)
+
+  const save = form.handleSubmit(async ({ candidate, topic, lesson: group, evaluator, date, branch, ratings, notes }) => {
+    const { error } = await client.rpc('muc_management_correct_evaluation', {
+      target: id, expected_revision: initial.revision, assessed: lesson, ratings, notes, reason,
+      report_fields: { candidate, topic, lesson: group ?? '', evaluator, date, branch },
+    })
+    if (error) {
+      toast.error(managementError(error, 'Could not save the correction. Reopen the evaluation if another coordinator changed it.'))
+      return
+    }
+    toast.success('Evaluation corrected.')
+    back()
+  })
+  return <TooltipProvider><section className="space-y-4 min-w-0"><Button variant="outline" disabled={busy} onClick={back}>Back to history</Button><h1>Correct evaluation</h1>
     <label className="grid gap-1">Assessed Lesson<select className="management-select" value={lesson} onChange={e=>setLesson(e.target.value)}>{initial.choices.map(c=><option key={c}>{c}</option>)}</select></label>
-    <div className="evaluation-layout"><EvaluationForm locked polishClient={client} form={form} result={result} notes={notes}/><Summary result={result} notes={notes} override="automatic"/></div>
+    <p className="text-sm text-muted-foreground">Changes to Candidate Information appear on the report. Attendance and qualifications stay linked to the original booking.</p>
+    <div className="evaluation-layout"><EvaluationForm detailsMode="correction" polishClient={client} form={form} result={result} notes={notes}/><Summary result={result} notes={notes} override="automatic"/></div>
     <label className="grid gap-1">Reason for correction<Input value={reason} maxLength={1500} onChange={e=>setReason(e.target.value)}/></label>
     <Button disabled={busy||!reason.trim()||result.assessed!==rubric.length} onClick={()=>void save()}>Save correction</Button>
     {!!initial.history.length&&<section><h2>Correction history</h2>{initial.history.map((r,i)=><p key={i}>{formatDate(r.changed_at.slice(0,10))} · {r.previous_score} → {r.next_score} · {r.reason}</p>)}</section>}

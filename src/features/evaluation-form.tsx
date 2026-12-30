@@ -20,10 +20,10 @@ import { supabase } from '@/lib/supabase'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import './evaluation.css'
 
-type Props = { locked?: boolean; polishClient?: SupabaseClient; form: UseFormReturn<Evaluation>; result: ReturnType<typeof assess>; notes: string }
+type Props = { detailsMode?: 'locked' | 'correction'; polishClient?: SupabaseClient; form: UseFormReturn<Evaluation>; result: ReturnType<typeof assess>; notes: string }
 
 const calendarEnd = new Date(new Date().getFullYear() + 10, 11)
-const placeholders = { lesson: 'e.g. L1-L4', evaluator: 'e.g. Mr Hanif', branch: 'e.g. Yogyakarta' }
+const placeholders = { candidate: 'Teacher name', topic: 'Module name', lesson: 'e.g. L1-L4', evaluator: 'e.g. Mr Hanif', branch: 'e.g. Yogyakarta' }
 
 function DateField({ value, onChange, onBlur, invalid }: {
   value: string; onChange: (date: string) => void; onBlur: () => void; invalid: boolean
@@ -52,7 +52,7 @@ function DateField({ value, onChange, onBlur, invalid }: {
   )
 }
 
-export function EvaluationForm({ locked, polishClient, form, result, notes }: Props) {
+export function EvaluationForm({ detailsMode, polishClient, form, result, notes }: Props) {
   const { control, register, formState: { errors } } = form
   const [polished, setPolished] = useState<string | null>(null)
   const [polishing, setPolishing] = useState(false)
@@ -96,7 +96,7 @@ export function EvaluationForm({ locked, polishClient, form, result, notes }: Pr
           {detailFields.map(([name, label]) => (
             <div className="field" key={name} data-field={name}>
               <Label htmlFor={'field-' + name}>{label} {name !== 'lesson' && <span className="required" aria-hidden="true">*</span>}</Label>
-              {locked ? <Input id={'field-' + name} readOnly value={form.getValues(name) ?? ''} /> : name === 'candidate' || name === 'topic' ? (
+              {detailsMode === 'locked' ? <Input id={'field-' + name} readOnly value={form.getValues(name) ?? ''} /> : detailsMode !== 'correction' && (name === 'candidate' || name === 'topic') ? (
                 <Controller name={name} control={control} render={({ field }) => (
                   <DirectoryField id={name} directory={name === 'candidate' ? 'teacher' : 'module'} value={field.value}
                     onChange={field.onChange} onBlur={field.onBlur} inputRef={field.ref} invalid={!!errors[name]} />
@@ -169,7 +169,7 @@ export function EvaluationForm({ locked, polishClient, form, result, notes }: Pr
             aria-invalid={!!errors.notes} aria-describedby={errors.notes ? 'notes-error notes-count' : 'notes-count'} {...register('notes')} />
           {errors.notes && <p className="field-error" id="notes-error">{errors.notes.message}</p>}
           <div className="evaluation-notes-tools">
-            {(!locked || polishClient) && <Dialog open={polished !== null} onOpenChange={(open) => { if (!open) setPolished(null) }}>
+            {(detailsMode !== 'locked' || polishClient) && <Dialog open={polished !== null} onOpenChange={(open) => { if (!open) setPolished(null) }}>
                 <Button type="button" variant="outline" aria-busy={polishing} disabled={polishing || !notes.trim()} onClick={() => void requestPolish()}>
                   {polishing ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <GeminiMark />} {polishing ? 'Polishing…' : 'Polish Notes'}
                 </Button>

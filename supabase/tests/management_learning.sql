@@ -335,6 +335,26 @@ begin
  if (result->>'score')::int<>59 then raise exception 'Correction score incorrect'; end if;
  if exists(select from muc_management.unit_qualifications q join muc_management.learning_units u on u.id=q.unit_id where q.teacher_id=t and u.group_code='Day 1-2') then raise exception 'Correction did not reopen qualification'; end if;
  if not exists(select from muc_management.evaluation_revisions where booking_id=b and previous_score=60 and next_score=59) then raise exception 'Correction audit missing'; end if;
+ declare
+  original jsonb:=public.muc_management_correction_details(b)->'details';
+  fields jsonb:='{"candidate":"Ms Test","topic":"Programming","lesson":"L1-L4","evaluator":"Test Supervisor","date":"2026-11-27","branch":"Test Center"}';
+  corrected jsonb;
+ begin
+  begin
+   perform public.muc_management_correct_evaluation(b,r+1,'Day 1',original->'ratings','Corrected','Invalid', fields||'{"branch":""}');
+   raise exception 'Blank branch accepted';
+  exception when raise_exception then
+   if sqlerrm<>'Invalid candidate information.' then raise; end if;
+  end;
+  perform public.muc_management_correct_evaluation(b,r+1,'Day 1',original->'ratings','Corrected','Report fields',fields);
+  corrected:=public.muc_management_correction_details(b)->'details';
+  if corrected is distinct from (original || fields)
+   or not exists(select from jsonb_array_elements(public.muc_evaluation_history()) item
+    where item->>'id'=b::text and item->>'group_code'='Day 1-2' and item->'details' @> fields)
+   or not exists(select from muc_management.evaluation_revisions where booking_id=b and revision=r+1 and previous_details=original and next_details=corrected)
+   or not exists(select from muc_management.muc_bookings where id=b and teacher_id=t and group_code='Day 1-2')
+  then raise exception 'Report correction lost fields, audit or original booking'; end if;
+ end;
  select id into v from muc_management.curriculum_versions where module_id='40000000-0000-4000-8000-000000000103';
  if public.muc_management_grant(t,v,null,'Previously completed General Training')<>1 then raise exception 'General recognition failed'; end if;
 end $$;
