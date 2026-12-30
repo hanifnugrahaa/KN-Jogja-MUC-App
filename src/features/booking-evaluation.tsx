@@ -42,26 +42,26 @@ export function BookingEvaluation(props: EditorProps) {
 
 function Editor({ client, id, back, initial }: EditorProps & { initial: z.infer<typeof draft> }) {
   const [local,setLocal]=useWorkspaceDraft<{revision:number;payload:string}|null>('evaluation.'+id,null)
-  const serverPayload=JSON.stringify({assessed:initial.details.assessed,notes:initial.details.notes,ratings:initial.details.ratings})
+  const serverPayload=JSON.stringify({assessed:initial.details.assessed,topic:initial.details.topic,notes:initial.details.notes,ratings:initial.details.ratings})
   const localDetails=(()=>{try{return local?detailsSchema.safeParse({...initial.details,...JSON.parse(local.payload)}).data:undefined}catch{return undefined}})()
   const recover=!!localDetails&&local?.revision===initial.revision
   const [conflict,setConflict]=useState(!!localDetails&&!recover&&local?.payload!==serverPayload)
   const form = useForm<Parameters<typeof assess>[0]>({ defaultValues: recover?localDetails:initial.details })
-  const [ratings, notes] = useWatch({ control: form.control, name: ['ratings', 'notes'] })
-  const values = { ...initial.details, ratings, notes }
+  const [ratings, notes, topic] = useWatch({ control: form.control, name: ['ratings', 'notes', 'topic'] })
+  const values = { ...initial.details, ratings, notes, topic }
   const result = assess(values, defaultThresholds)
   const [lesson, setLesson] = useState(recover?localDetails!.assessed:initial.details.assessed)
   const [revision, setRevision] = useState(initial.revision)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const payload = JSON.stringify({ assessed: lesson, notes: values.notes, ratings: values.ratings })
+  const payload = JSON.stringify({ assessed: lesson, topic: topic.trim(), notes: values.notes, ratings: values.ratings })
   const [saved, setSaved] = useState(serverPayload)
   const dirty = saved !== payload
 
   useLayoutEffect(()=>{if(!conflict)setLocal(dirty?{revision,payload}:null)},[dirty,revision,payload,conflict,setLocal])
 
   useEffect(() => {
-    if (!dirty || busy || error || conflict) return
+    if (!dirty || busy || error || conflict || !topic.trim()) return
     const timer = window.setTimeout(async () => {
       setBusy(true)
       const { data, error } = await client.rpc('muc_evaluate', {
@@ -75,7 +75,7 @@ function Editor({ client, id, back, initial }: EditorProps & { initial: z.infer<
       setBusy(false)
     }, 350)
     return () => clearTimeout(timer)
-  }, [client, id, payload, dirty, revision, busy, error, conflict])
+  }, [client, id, payload, dirty, revision, busy, error, conflict, topic])
 
   useEffect(() => {
     if (!dirty && !busy) return
@@ -98,11 +98,12 @@ function Editor({ client, id, back, initial }: EditorProps & { initial: z.infer<
     back(values.lesson + ' · ' + data.score + '/100 · ' + (data.score >= 60 ? 'Pass' : 'Retake MUC') +
       (operation === 'save' && !initial.checked_out ? ' · Check out when the session ends.' : ''))
   }
-  const disabled = !lesson || result.assessed !== rubric.length || busy || dirty || conflict
+  const disabled = !topic.trim() || !lesson || result.assessed !== rubric.length || busy || dirty || conflict
   return <TooltipProvider><section className="evaluation-workspace min-w-0 space-y-4">
-    <Button variant="outline" disabled={busy || (dirty && !error)} onClick={() => back('')}>Back to schedule</Button>
+    <Button variant="outline" disabled={busy || (dirty && !error && !!topic.trim())} onClick={() => back('')}>Back to schedule</Button>
     <h1>MUC Evaluation</h1>
-    <p>{values.topic} · {values.lesson} · {initial.details.mode}</p>
+    <p>Booking: {initial.details.topic} · {initial.details.lesson} · {initial.details.mode}</p>
+    <p className="text-sm text-muted-foreground">The module on the report can be edited. Qualifications follow the booked module.</p>
     <div className="flex flex-wrap items-end gap-3">
       <label className="grid gap-1 text-sm font-medium">Assessed Lesson
         <select className="rounded-md border bg-background p-2" value={lesson} onChange={e => setLesson(e.target.value)}>
@@ -111,13 +112,13 @@ function Editor({ client, id, back, initial }: EditorProps & { initial: z.infer<
       </label>
     </div>
     <div className="evaluation-layout">
-      <EvaluationForm detailsMode="locked" polishClient={client} form={form} result={result} notes={values.notes} />
+      <EvaluationForm detailsMode="booking" polishClient={client} form={form} result={result} notes={values.notes} />
       <Summary result={result} notes={values.notes} override="automatic" />
     </div>
     {conflict&&localDetails&&<div role="alert" className="management-learning-error">The server evaluation changed while this device had a draft. Review before restoring your local ratings and notes.<div className="flex flex-wrap gap-2 mt-2"><Button variant="outline" onClick={()=>{setLocal(null);setConflict(false)}}>Keep latest version</Button><Button onClick={()=>{form.reset(localDetails);setLesson(localDetails.assessed);setConflict(false)}}>Restore local draft</Button></div></div>}
     {error && <p role="alert" className="management-learning-error">{error} <Button variant="outline" onClick={() => setError('')}>Retry</Button></p>}
     <div className="flex flex-wrap items-center gap-3 border-t py-4">
-      <span role="status" className="mr-auto text-sm">{error ? '' : dirty ? 'Saving draft…' : revision ? 'Draft saved' : 'Private draft'}</span>
+      <span role="status" className="mr-auto text-sm">{error ? '' : !topic.trim() ? 'Enter a module to save.' : dirty ? 'Saving draft…' : revision ? 'Draft saved' : 'Private draft'}</span>
       {!lesson && <span className="text-sm">Select the assessed lesson above.</span>}
       <Button disabled={disabled} variant={initial.checked_out ? 'default' : 'outline'} onClick={() => void save('save')}>{initial.checked_out ? 'Save Evaluation' : 'Save Evaluation Only'}</Button>
       {!initial.checked_out && <Button disabled={disabled} onClick={() => void save('finish')}>Save &amp; Check Out</Button>}

@@ -243,7 +243,8 @@ begin
   perform public.muc_evaluate(bid,'checkin');
   report:=public.muc_evaluate(bid);
   if report->'choices'<>'["Day 1","Day 2"]' or report->'details'->>'lesson'<>'Day 1-2' then raise exception 'Wrong HC group'; end if;
-  perform public.muc_evaluate(bid,'draft',0,'Day 1',marks,'private');
+  perform public.muc_evaluate(bid,'draft',0,'Day 1',marks,'private','Learning Test HC Updated');
+  if public.muc_evaluate(bid)->'details'->>'topic' is distinct from 'Learning Test HC Updated' then raise exception 'Draft module lost'; end if;
   perform set_config('request.jwt.claims','{"sub":"10000000-0000-4000-8000-000000000102","session_id":"20000000-0000-4000-8000-000000000102","email":"teacher-a-management@example.com","amr":[{"method":"oauth"}]}',true);
   if jsonb_array_length(public.muc_evaluation_history())<>i-1 then raise exception 'Draft exposed'; end if;
   begin
@@ -430,7 +431,10 @@ declare t uuid:='30000000-0000-4000-8000-000000000102'; v uuid; b uuid; report j
 begin
  select id into v from muc_management.curriculum_versions where module_id='40000000-0000-4000-8000-000000000102';
  b:=public.muc_management_new_evaluation(t,v,'Day 1-2','Offline','Evaluation Only','Historical competency assessment');
- report:=public.muc_evaluate(b,'save',0,'Day 2','{"preparation":3,"opening":3,"technical":3,"delivery":3,"communication":3,"interaction":3,"management":3,"closing":3}','Pass');
+ perform public.muc_evaluate(b,'draft',0,topic=>'Updated module');
+ if public.muc_evaluate(b)->'details'->>'topic' is distinct from 'Updated module' then raise exception 'Evaluation Only module lost'; end if;
+ report:=public.muc_evaluate(b,'save',1,'Day 2','{"preparation":3,"opening":3,"technical":3,"delivery":3,"communication":3,"interaction":3,"management":3,"closing":3}','Pass');
+ if (select details->>'topic' from muc_management.evaluations where booking_id=b) is distinct from 'Updated module' then raise exception 'Final module lost'; end if;
  if report->>'score'<>'60' or (select count(*) from muc_management.unit_qualifications q join muc_management.learning_units u on u.id=q.unit_id where q.teacher_id=t and u.version_id=v)<>2 then raise exception 'Evaluation only did not qualify group'; end if;
  if exists(select from muc_management.attendance_credits where id=b) or exists(select from muc_management.calendar_changes where booking=b) then raise exception 'Administrative evaluation created attendance or calendar'; end if;
 end $$;
